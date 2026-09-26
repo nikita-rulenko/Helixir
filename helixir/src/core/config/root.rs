@@ -19,6 +19,12 @@ pub struct HelixirConfig {
     pub llm_api_key: Option<String>,
     pub llm_base_url: Option<String>,
     pub llm_temperature: f32,
+    /// Gray-zone decision mode: `llm` (default) or `jev`.
+    pub llm_decision_mode: String,
+    /// Jev route selector: `openrouter`, `typesafe`, or `aimlapi`.
+    pub jev_provider: String,
+    /// Jev Decisions credential (required when `llm_decision_mode = "jev"`).
+    pub jev_api_key: Option<String>,
 
     pub llm_fallback_enabled: bool,
     pub llm_fallback_url: String,
@@ -105,6 +111,9 @@ impl HelixirConfig {
             llm_api_key: None,
             llm_base_url: None,
             llm_temperature: 0.3,
+            llm_decision_mode: "llm".to_string(),
+            jev_provider: "openrouter".to_string(),
+            jev_api_key: None,
 
             llm_fallback_enabled: false,
             llm_fallback_url: crate::DEFAULT_OLLAMA_URL.to_string(),
@@ -256,6 +265,15 @@ impl HelixirConfig {
         }
         if let Ok(key) = std::env::var("HELIX_LLM_API_KEY") {
             self.llm_api_key = Some(key);
+        }
+        if let Ok(mode) = std::env::var("HELIX_LLM_DECISION_MODE") {
+            self.llm_decision_mode = mode;
+        }
+        if let Ok(provider) = std::env::var("HELIX_JEV_PROVIDER") {
+            self.jev_provider = provider;
+        }
+        if let Ok(key) = std::env::var("HELIX_JEV_API_KEY") {
+            self.jev_api_key = Some(key);
         }
         if let Ok(url) = std::env::var("HELIX_LLM_BASE_URL") {
             self.llm_base_url = Some(url);

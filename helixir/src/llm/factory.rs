@@ -55,7 +55,79 @@ impl LlmProviderFactory {
                 temperature,
                 request_timeout_secs,
             )),
+            // Jev is a decision-only classifier route, not a generative
+            // provider: it is intentionally not constructible here. Decision
+            // selection happens in `create_decision_engine`, which keeps the
+            // generative primary for escalation.
             _ => panic!("Unknown provider: {provider}. Supported: cerebras, deepseek, ollama"),
+        }
+    }
+
+    /// Build the gray-zone decision engine according to the configured
+    /// decision mode. `"llm"` (default) keeps today's behavior unchanged;
+    /// `"jev"` classifies with the Jev typed-Decisions route and escalates
+    /// generative operations (UPDATE / SUPERSEDE) and any Jev transport
+    /// failure to the generative primary. Jev requires its own credential;
+    /// a missing or invalid one degrades to the generative engine at boot
+    /// with a warning, never silently per request.
+    #[must_use]
+    pub fn create_decision_engine(
+        config: &crate::core::config::HelixirConfig,
+        generative_primary: std::sync::Arc<dyn LlmProvider>,
+        similarity_threshold: f64,
+        exact_duplicate_score: f64,
+    ) -> crate::llm::decision::LLMDecisionEngine {
+        use crate::llm::decision::DecisionMode;
+        match DecisionMode::parse(&config.llm_decision_mode) {
+            DecisionMode::Llm => crate::llm::decision::LLMDecisionEngine::with_thresholds(
+                generative_primary,
+                similarity_threshold,
+                exact_duplicate_score,
+            ),
+            DecisionMode::Jev => {
+                let api_key = config
+                    .jev_api_key
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|k| !k.is_empty());
+                let Some(api_key) = api_key else {
+                    warn!(
+                        "llm_decision_mode=jev requires HELIX_JEV_API_KEY; \
+                         falling back to the generative decision engine"
+                    );
+                    return crate::llm::decision::LLMDecisionEngine::with_thresholds(
+                        generative_primary,
+                        similarity_threshold,
+                        exact_duplicate_score,
+                    );
+                };
+                match super::providers::jev::JevProvider::new(&config.jev_provider, api_key) {
+                    Ok(jev) => {
+                        info!(
+                            route = %config.jev_provider,
+                            model = %jev.model_name(),
+                            "decision engine using the Jev typed-Decisions route"
+                        );
+                        crate::llm::decision::LLMDecisionEngine::with_thresholds(
+                            std::sync::Arc::new(jev),
+                            similarity_threshold,
+                            exact_duplicate_score,
+                        )
+                        .with_generative_fallback(generative_primary)
+                    }
+                    Err(e) => {
+                        warn!(
+                            "Jev provider init failed ({e}); \
+                             falling back to the generative decision engine"
+                        );
+                        crate::llm::decision::LLMDecisionEngine::with_thresholds(
+                            generative_primary,
+                            similarity_threshold,
+                            exact_duplicate_score,
+                        )
+                    }
+                }
+            }
         }
     }
 
