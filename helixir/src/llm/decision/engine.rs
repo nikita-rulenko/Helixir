@@ -486,8 +486,13 @@ impl LLMDecisionEngine {
             // Two batched attempts (initial + ONE repair naming the missing
             // items) before any per-item fallback: a repair retry costs one
             // call, N per-item fallbacks cost N.
+            // Jev decision provider: the batch prompt format is not its
+            // contract (it parses only the per-item markers), so route the
+            // whole batch straight to the per-item path below — which is
+            // exactly where the escalation lives (decide → generate_with).
+            let skip_batch_call = self.llm.provider_name() == "jev";
             let mut prompt = base_prompt.clone();
-            for attempt in 0..2u8 {
+            for attempt in 0..if skip_batch_call { 0 } else { 2u8 } {
                 let parsed: Option<BatchResponse> = match self
                     .llm
                     .generate(SYSTEM_PROMPT, &prompt, Some("json_object"))
