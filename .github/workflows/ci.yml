@@ -110,13 +110,21 @@ jobs:
           tools/render_homebrew_formula.py --tag v9.9.9 --checksums SHA256SUMS \
             --output Formula/helixir.rb
           ruby -c Formula/helixir.rb
-          grep -q '^  version "9.9.9"' Formula/helixir.rb
+          grep -q '/releases/download/v9.9.9/' Formula/helixir.rb
+          if grep -q '^  version ' Formula/helixir.rb; then
+            printf '%s\n' 'Public formula version must come from the tagged URL' >&2
+            exit 1
+          fi
           ! grep -q 'bin.install_symlink libexec/"helixir-client"' Formula/helixir.rb
           grep -q 'assert_path_exists libexec/"backend-image.json"' Formula/helixir.rb
           tools/render_homebrew_formula.py --tag v9.9.9 --checksums SHA256SUMS \
             --package helixir-client --output Formula/helixir-client.rb
           ruby -c Formula/helixir-client.rb
-          grep -q '^  version "9.9.9"' Formula/helixir-client.rb
+          grep -q '/releases/download/v9.9.9/' Formula/helixir-client.rb
+          if grep -q '^  version ' Formula/helixir-client.rb; then
+            printf '%s\n' 'Public formula version must come from the tagged URL' >&2
+            exit 1
+          fi
           grep -q 'class HelixirClient < Formula' Formula/helixir-client.rb
           grep -q 'helixir-client-macos-arm64.tar.gz' Formula/helixir-client.rb
           grep -q 'refute_path_exists libexec/"backend-image.json"' \
@@ -298,7 +306,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-          - os: macos-latest
+          - os: xcode-27
             ort_target: aarch64-apple-darwin
     steps:
       - uses: actions/checkout@v4
