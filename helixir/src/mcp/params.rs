@@ -310,14 +310,16 @@ pub struct ThinkRecallParams {
     pub session_id: String,
     #[schemars(description = "Query to pull matching facts from MAIN memory into the session.")]
     pub query: String,
-    #[schemars(description = "Index of the thought to attach the recalled facts under.")]
+    #[schemars(
+        description = "Existing thought index to attach the recalled facts under. Invalid indices do not change the session."
+    )]
     pub parent_idx: u32,
     #[schemars(
-        description = "Whose main memory to recall from. Omit to use the session's default scope."
+        description = "Whose main memory to recall from. Pass your stable memory-owner user_id; omission uses the literal owner 'default', not the session actor."
     )]
     pub user_id: Option<String>,
     #[schemars(
-        description = "Optional authenticated principal performing the recall; required to differ from user_id when RBAC is enabled."
+        description = "Authenticated principal performing the recall. Required under permanent RBAC and must match the session owner; user_id remains memory provenance, not a credential."
     )]
     pub actor_id: Option<String>,
 }
@@ -328,7 +330,9 @@ pub struct ThinkConcludeParams {
     pub session_id: String,
     #[schemars(description = "The conclusion of the reasoning (what to remember).")]
     pub conclusion: String,
-    #[schemars(description = "Indices of the thoughts that support this conclusion.")]
+    #[schemars(
+        description = "Existing thought indices that actually support this conclusion. Inspect think_recall.recalled_facts and select relevant evidence only; omission does not select all recalled sources."
+    )]
     pub supporting_idx: Option<Vec<u32>>,
     #[schemars(
         description = "Optional authenticated principal operating on the session. Required when RBAC is enabled."
@@ -347,7 +351,7 @@ pub struct ThinkCommitParams {
     )]
     pub actor_id: Option<String>,
     #[schemars(
-        description = "Concrete RBAC group for the committed conclusion. Required for enabled non-admin commits; never pass a dedup federation id."
+        description = "Concrete RBAC group for the committed conclusion. Working-group writes require it; omission is inferred only for one unambiguous writable reserved workspace. Never pass a dedup federation id."
     )]
     pub group_id: Option<String>,
 }
@@ -442,6 +446,10 @@ pub struct EnrollClientParams {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct ResolveContradictionParams {
+    #[schemars(
+        description = "Authenticated principal resolving the dispute. Required under permanent RBAC; both memories must be writable by this actor."
+    )]
+    pub actor_id: Option<String>,
     #[schemars(
         description = "The memory that RAISED the dispute (from_id in the contradiction_review notice)."
     )]

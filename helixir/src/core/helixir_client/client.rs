@@ -6,6 +6,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use tokio::sync::Mutex;
 use tracing::{info, warn};
 
 use crate::core::config::HelixirConfig;
@@ -24,6 +25,7 @@ pub struct HelixirClient {
     pub(super) llm_provider: Arc<dyn LlmProvider>,
     pub(super) tooling_manager: Arc<ToolingManager>,
     pub(super) is_initialized: Arc<AtomicBool>,
+    initialization_lock: Arc<Mutex<()>>,
 }
 
 /// Actor-authorized access to Helixir's generative/maintenance internals.
@@ -118,6 +120,7 @@ impl HelixirClient {
             llm_provider,
             tooling_manager,
             is_initialized: Arc::new(AtomicBool::new(false)),
+            initialization_lock: Arc::new(Mutex::new(())),
         })
     }
 
@@ -127,7 +130,15 @@ impl HelixirClient {
     }
 
     pub async fn initialize(&self) -> Result<(), HelixirClientError> {
-        if self.is_initialized.load(Ordering::Relaxed) {
+        if self.is_initialized.load(Ordering::Acquire) {
+            return Ok(());
+        }
+
+        // Gateway startup now retries initialization in the background while
+        // accepting MCP discovery requests. A first tool call may arrive at
+        // the same time, so serialize the expensive ontology/bootstrap path.
+        let _initialization_guard = self.initialization_lock.lock().await;
+        if self.is_initialized.load(Ordering::Acquire) {
             return Ok(());
         }
 
@@ -141,7 +152,7 @@ impl HelixirClient {
             .await
             .map_err(|e| HelixirClientError::Tooling(e.to_string()))?;
 
-        self.is_initialized.store(true, Ordering::Relaxed);
+        self.is_initialized.store(true, Ordering::Release);
         Ok(())
     }
 

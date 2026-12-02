@@ -10,6 +10,21 @@ use super::engine::SearchEngine;
 use super::types::{ControversyInfo, SearchError};
 
 impl SearchEngine {
+    pub(super) async fn refresh_cached_controversies(
+        client: &HelixClient,
+        results: &mut [super::types::UnifiedSearchResult],
+        current_user_id: &str,
+    ) {
+        let refreshed =
+            futures::future::join_all(results.iter().map(|row| {
+                Self::fetch_controversy_static(client, &row.memory_id, current_user_id)
+            }))
+            .await;
+        for (row, controversy) in results.iter_mut().zip(refreshed) {
+            row.controversy = controversy.ok().flatten();
+        }
+    }
+
     /// Cognitive layer (#33): distribution of stances toward a shared memory
     /// ("3 confirm, 1 disputes"). One query returns both the knowers and the
     /// attributed HAS_MEMORY edges.
@@ -164,3 +179,7 @@ impl SearchEngine {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "enrichment_tests.rs"]
+mod tests;

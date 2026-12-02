@@ -25,7 +25,11 @@ impl ToolingManager {
         inferred: &[crate::toolkit::mind_toolbox::reasoning::ReasoningRelation],
     ) -> usize {
         let mut relations_created = 0usize;
-        for rel in inferred {
+        let verified = self
+            .reasoning_engine
+            .verify_inferred_contradictions(inferred)
+            .await;
+        for rel in &verified {
             match self
                 .reasoning_engine
                 .add_relation(

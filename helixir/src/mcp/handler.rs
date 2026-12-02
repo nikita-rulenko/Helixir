@@ -111,16 +111,17 @@ impl ServerHandler for HelixirMcpServer {
         if !crate::toolkit::tooling_manager::ingest_buffer::buffer_enabled() {
             return;
         }
-        // Logging notifications carry no request actor. Enabled RBAC must
-        // deliver completed writes only through actor-authorized status and
-        // outbox reads. Failure to load the policy also fails closed.
-        let policy = self.client().rbac().snapshot().await.ok();
-        if !actorless_ingest_notifications_allowed(policy.as_ref()) {
-            return;
-        }
+        let client = self.client();
         let peer = context.peer.clone();
-        let mut rx = crate::toolkit::tooling_manager::ingest_buffer::subscribe_notify();
         tokio::spawn(async move {
+            // MCP initialization must not depend on backend readiness. Logging
+            // notifications carry no request actor, so enabled RBAC still
+            // fails closed and authoritative delivery remains in the outbox.
+            let policy = client.rbac().snapshot().await.ok();
+            if !actorless_ingest_notifications_allowed(policy.as_ref()) {
+                return;
+            }
+            let mut rx = crate::toolkit::tooling_manager::ingest_buffer::subscribe_notify();
             loop {
                 match rx.recv().await {
                     Ok(event) => {

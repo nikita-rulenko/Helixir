@@ -300,6 +300,23 @@ fn mcp_full_surface_liveness() {
         recalled["recalled_count"].is_number() && recalled["thought_indices"].is_array(),
         "think_recall must report what it pulled into the session: {recalled}"
     );
+    let recalled_facts = recalled["recalled_facts"]
+        .as_array()
+        .expect("inspectable recalled facts");
+    assert_eq!(
+        recalled_facts.len(),
+        recalled["recalled_count"].as_u64().unwrap() as usize
+    );
+    for (index, fact) in recalled["thought_indices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(recalled_facts)
+    {
+        assert_eq!(index, &fact["thought_idx"]);
+        assert!(fact["memory_id"].is_string() && fact["content"].is_string());
+        assert!(fact["weak_evidence"].is_boolean() && fact["content_truncated"].is_boolean());
+    }
 
     let (concluded, _) = mcp.call_tool(
         "think_conclude",

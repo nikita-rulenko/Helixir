@@ -224,7 +224,7 @@ pub(super) fn gateway_launchd_plist(
 <plist version="1.0"><dict>
 <key>Label</key><string>{LAUNCHD_LABEL}</string>
 <key>ProgramArguments</key><array><string>{}</string><string>gateway</string><string>run</string><string>--bind</string><string>{}</string>{auth_arg}</array>
-<key>EnvironmentVariables</key><dict><key>HOME</key><string>{}</string>{config_env}<key>PATH</key><string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+<key>EnvironmentVariables</key><dict><key>HOME</key><string>{}</string>{config_env}<key>NO_PROXY</key><string>localhost,127.0.0.1,::1</string><key>no_proxy</key><string>localhost,127.0.0.1,::1</string><key>PATH</key><string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 <key>ThrottleInterval</key><integer>2</integer>
 <key>StandardOutPath</key><string>{}/.helixir/gateway.out.log</string>
@@ -254,7 +254,7 @@ pub(super) fn gateway_systemd_unit(
         )
     });
     format!(
-        "[Unit]\nDescription=Helixir shared HTTP MCP gateway\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\n{config_env}ExecStart=\"{}\" gateway run --bind \"{}\"{}\nRestart=always\nRestartSec=2\n\n[Install]\nWantedBy=default.target\n",
+        "[Unit]\nDescription=Helixir shared HTTP MCP gateway\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\n{config_env}Environment=NO_PROXY=localhost,127.0.0.1,::1\nEnvironment=no_proxy=localhost,127.0.0.1,::1\nExecStart=\"{}\" gateway run --bind \"{}\"{}\nRestart=always\nRestartSec=2\n\n[Install]\nWantedBy=default.target\n",
         gateway_systemd_escape(&exe.display().to_string()),
         gateway_systemd_escape(bind),
         auth_arg

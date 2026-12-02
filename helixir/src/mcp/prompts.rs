@@ -10,7 +10,7 @@ pub fn get_server_instructions() -> String {
      re-run it with scope='collective' BEFORE concluding you have no memory — the store is shared, not per-agent. \
      (2) Save decisions and outcomes with add_memory; state causes and structure EXPLICITLY (\"because\", \"is part of\", \"is a kind of\") — explicit connectives guarantee typed edges the whole swarm can later walk. If it returns needs_clarification, surface those questions to the user; \
      never resolve a flagged conflict silently. \
-     (3) Use the FastThink tools (think_start → think_add → think_recall → think_conclude → think_commit) for complex, multi-step reasoning. \
+     (3) Use the FastThink tools (think_start → think_add → think_recall → think_conclude → think_commit) for complex, multi-step reasoning. Inspect recalled_facts and select only relevant supporting_idx; check weak_evidence, content_truncated and supersession instead of treating all recalls as proof. \
      (4) Activate the cognitive role matching the task (researcher / architect / developer / mentor / creative / analyst). \
      (5) Read results as CURATED, not raw: they are capped at the top-K by score; metadata.collapsed on a result lists \
      same-story ids folded under it (content reachable by id, never lost); a thin recall means ask a sharper question, \

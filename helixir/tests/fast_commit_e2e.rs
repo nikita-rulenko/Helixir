@@ -77,6 +77,13 @@ fn think_commit_fast_path_latency_and_evidence_edge() {
         recalled["recalled_count"].as_u64().unwrap_or(0) >= 1,
         "the seeded evidence must be recalled into the session: {recalled}"
     );
+    let evidence_idx = recalled["recalled_facts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["memory_id"] == evidence_id)
+        .and_then(|row| row["thought_idx"].as_u64())
+        .expect("recall must expose the seeded evidence's exact thought index");
 
     // Conclusion is deliberately DISTANT from the evidence text: no near
     // neighbours → the deterministic gate decides ADD with zero reasoning-LLM calls,
@@ -86,7 +93,7 @@ fn think_commit_fast_path_latency_and_evidence_edge() {
     );
     mcp.call_tool(
         "think_conclude",
-        json!({"session_id": s, "conclusion": conclusion, "supporting_idx": [root_idx]}),
+        json!({"session_id": s, "conclusion": conclusion, "supporting_idx": [evidence_idx]}),
     );
 
     let t0 = Instant::now();

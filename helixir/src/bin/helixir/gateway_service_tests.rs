@@ -15,6 +15,8 @@ fn service_definitions_are_reboot_safe_and_shell_free() {
     assert!(plist.contains("<key>KeepAlive</key><true/>"));
     assert!(plist.contains("<string>--require-auth</string>"));
     assert!(plist.contains("<key>HELIXIR_CONFIG</key>"));
+    assert!(plist.contains("<key>NO_PROXY</key><string>localhost,127.0.0.1,::1</string>"));
+    assert!(plist.contains("<key>no_proxy</key><string>localhost,127.0.0.1,::1</string>"));
     assert!(!plist.contains("sh -c"));
 
     let unit = gateway_systemd_unit(
@@ -26,6 +28,8 @@ fn service_definitions_are_reboot_safe_and_shell_free() {
     assert!(unit.contains("Restart=always"));
     assert!(unit.contains("gateway run --bind \"127.0.0.1:8765\""));
     assert!(unit.contains("Environment=HELIXIR_CONFIG="));
+    assert!(unit.contains("Environment=NO_PROXY=localhost,127.0.0.1,::1"));
+    assert!(unit.contains("Environment=no_proxy=localhost,127.0.0.1,::1"));
     assert!(!unit.contains("--require-auth"));
 }
 

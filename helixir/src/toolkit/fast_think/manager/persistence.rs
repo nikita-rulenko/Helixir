@@ -28,12 +28,9 @@ impl FastThinkManager {
         }
 
         let conclusion_content = session.build_conclusion_content();
-        // Evidence = recalls the conclusion rests on; fall back to all recalls
-        // only when the session graph is too flat to tell (old behaviour).
-        let mut supporting_ids: Vec<String> = session.get_conclusion_evidence_ids();
-        if supporting_ids.is_empty() {
-            supporting_ids = session.get_supporting_memory_ids();
-        }
+        // No explicit evidence means no provenance claim. Falling back to all
+        // recalled facts defeats the consumer's deliberate evidence selection.
+        let supporting_ids: Vec<String> = session.get_conclusion_evidence_ids();
         let ft = &session.runtime.main_memory.tooling().config.fast_think;
 
         // The session already IS the structure — conclusions are explicit,

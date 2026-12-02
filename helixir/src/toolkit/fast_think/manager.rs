@@ -19,6 +19,21 @@ struct ManagedSession {
     runtime: Arc<FastThinkRuntime>,
 }
 
+/// One authorized recalled fact and its exact location in the scratchpad.
+/// Count/text caps are applied before insertion; metadata preserves search
+/// provenance, supersession and weak-evidence annotations for the consumer.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct RecalledFact {
+    pub thought_idx: usize,
+    pub memory_id: String,
+    pub content: String,
+    pub content_truncated: bool,
+    pub score: f32,
+    pub weak_evidence: bool,
+    pub created_at: String,
+    pub metadata: HashMap<String, serde_json::Value>,
+}
+
 impl std::ops::Deref for ManagedSession {
     type Target = ThinkingSession;
 

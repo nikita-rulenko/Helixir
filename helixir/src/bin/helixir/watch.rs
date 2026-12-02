@@ -54,7 +54,7 @@ fn service_path() -> String {
     "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin".to_string()
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 fn xml_escape(value: &str) -> String {
     value
         .replace('&', "&amp;")
@@ -62,6 +62,56 @@ fn xml_escape(value: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&apos;")
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn watchdog_launchd_plist(
+    exe: &std::path::Path,
+    home: &std::path::Path,
+    actor: &str,
+    path: &str,
+) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.helixir.watchdog</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{exe}</string>
+    <string>watch</string>
+    <string>run</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HELIXIR_RBAC_ACTOR</key><string>{actor}</string>
+    <key>NO_PROXY</key><string>localhost,127.0.0.1,::1</string>
+    <key>no_proxy</key><string>localhost,127.0.0.1,::1</string>
+    <key>PATH</key><string>{path}</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>{home}/.helixir/watchdog.out.log</string>
+  <key>StandardErrorPath</key><string>{home}/.helixir/watchdog.err.log</string>
+</dict>
+</plist>
+"#,
+        exe = xml_escape(&exe.display().to_string()),
+        actor = xml_escape(actor),
+        path = xml_escape(path),
+        home = xml_escape(&home.display().to_string()),
+    )
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn watchdog_systemd_unit(exe: &std::path::Path, actor: &str, path: &str) -> String {
+    format!(
+        "[Unit]\nDescription=Helixir health watchdog\n\n[Service]\nExecStart={} watch run\nEnvironment=HELIXIR_RBAC_ACTOR={}\nEnvironment=NO_PROXY=localhost,127.0.0.1,::1\nEnvironment=no_proxy=localhost,127.0.0.1,::1\nEnvironment=PATH={}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n",
+        exe.display(),
+        actor,
+        path
+    )
 }
 
 /// Detach `watch run` as a background service (pid file + log, like the daemon).
@@ -92,35 +142,7 @@ pub(crate) fn watch_install() -> Result<()> {
         let dir = home_path.join("Library/LaunchAgents");
         std::fs::create_dir_all(&dir)?;
         let plist = dir.join("com.helixir.watchdog.plist");
-        let body = format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>com.helixir.watchdog</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>{exe}</string>
-    <string>watch</string>
-    <string>run</string>
-  </array>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>HELIXIR_RBAC_ACTOR</key><string>{actor}</string>
-    <key>PATH</key><string>{path}</string>
-  </dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>{home}/.helixir/watchdog.out.log</string>
-  <key>StandardErrorPath</key><string>{home}/.helixir/watchdog.err.log</string>
-</dict>
-</plist>
-"#,
-            exe = xml_escape(&exe.display().to_string()),
-            actor = xml_escape(&actor),
-            path = xml_escape(&path),
-            home = xml_escape(&home),
-        );
+        let body = watchdog_launchd_plist(&exe, &home_path, &actor, &path);
         std::fs::write(&plist, body)?;
         let loaded = std::process::Command::new("launchctl")
             .args(["load", "-w"])
@@ -145,12 +167,7 @@ pub(crate) fn watch_install() -> Result<()> {
         let dir = home_path.join(".config/systemd/user");
         std::fs::create_dir_all(&dir)?;
         let unit = dir.join("helixir-watchdog.service");
-        let body = format!(
-            "[Unit]\nDescription=Helixir health watchdog\n\n[Service]\nExecStart={} watch run\nEnvironment=HELIXIR_RBAC_ACTOR={}\nEnvironment=PATH={}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n",
-            exe.display(),
-            actor,
-            path
-        );
+        let body = watchdog_systemd_unit(&exe, &actor, &path);
         std::fs::write(&unit, body)?;
         let ok = std::process::Command::new("systemctl")
             .args(["--user", "enable", "--now", "helixir-watchdog.service"])
@@ -336,5 +353,22 @@ mod tests {
         assert_eq!(watchdog_actor_from(&home, None).unwrap(), "codex");
 
         std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn watchdog_service_environment_bypasses_proxy_for_loopback() {
+        let exe = std::path::Path::new("/opt/helixir/current/helixir");
+        let plist = watchdog_launchd_plist(
+            exe,
+            std::path::Path::new("/Users/operator"),
+            "operator",
+            &service_path(),
+        );
+        assert!(plist.contains("<key>NO_PROXY</key><string>localhost,127.0.0.1,::1</string>"));
+        assert!(plist.contains("<key>no_proxy</key><string>localhost,127.0.0.1,::1</string>"));
+
+        let unit = watchdog_systemd_unit(exe, "operator", &service_path());
+        assert!(unit.contains("Environment=NO_PROXY=localhost,127.0.0.1,::1"));
+        assert!(unit.contains("Environment=no_proxy=localhost,127.0.0.1,::1"));
     }
 }

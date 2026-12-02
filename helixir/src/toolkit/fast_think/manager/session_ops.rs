@@ -110,12 +110,41 @@ impl FastThinkManager {
         actor_id: &str,
         user_id: &str,
     ) -> Result<Vec<NodeIndex>, FastThinkError> {
+        Ok(self
+            .recall_with_evidence_as(
+                session_id,
+                query,
+                parent_thought,
+                session_actor,
+                actor_id,
+                user_id,
+            )
+            .await?
+            .into_iter()
+            .map(|fact| NodeIndex::new(fact.thought_idx))
+            .collect())
+    }
+
+    /// Recall bounded authorized facts and return their stable index/source
+    /// mapping from this exact search, rather than running a second search.
+    pub async fn recall_with_evidence_as(
+        &self,
+        session_id: &str,
+        query: &str,
+        parent_thought: NodeIndex,
+        session_actor: Option<&str>,
+        actor_id: &str,
+        user_id: &str,
+    ) -> Result<Vec<RecalledFact>, FastThinkError> {
         let runtime = {
             let mut sessions = self.sessions.write();
             let session = sessions
                 .get_mut(session_id)
                 .ok_or(FastThinkError::SessionNotFound)?;
             session.authorize_actor(session_actor)?;
+            if session.get_thought(parent_thought).is_none() {
+                return Err(FastThinkError::ThoughtNotFound);
+            }
             session.status = SessionStatus::NeedsRecall;
             session.owner_hint = Some(user_id.to_string());
             Arc::clone(&session.runtime)
@@ -182,52 +211,23 @@ impl FastThinkManager {
             "Recalled from main memory"
         );
 
-        let mut recalled_nodes = Vec::new();
-
-        {
+        let recalled_nodes = {
             let mut sessions = self.sessions.write();
             let session = sessions
                 .get_mut(session_id)
                 .ok_or(FastThinkError::SessionNotFound)?;
             session.authorize_actor(session_actor)?;
 
-            // #78: recalled evidence must never trap the session at the cap —
-            // stop short so a synthesis thought + the conclusion always fit.
-            let recall_ceiling = runtime
-                .limits
-                .max_thoughts
-                .saturating_sub(runtime.limits.conclude_reserve);
-            for memory in memories {
-                if session.thought_count() >= recall_ceiling {
-                    warn!(
-                        session_id = session_id,
-                        "Recall stopped at the reserve ceiling ({recall_ceiling} of {} thoughts) — headroom kept for synthesis + conclude",
-                        runtime.limits.max_thoughts
-                    );
-                    break;
-                }
-
-                let content = if weak_evidence {
-                    format!(
-                        "[weak recall, score {:.2} — below the primary evidence bar] {}",
-                        memory.score, memory.content
-                    )
-                } else {
-                    memory.content.clone()
-                };
-                let node = session.add_recalled_thought(
-                    &content,
-                    &memory.id,
-                    memory.score,
-                    parent_thought,
-                    &runtime.limits,
-                )?;
-
-                recalled_nodes.push(node);
-            }
-
+            let facts = insert_recalled_facts(
+                session,
+                memories,
+                parent_thought,
+                &runtime.limits,
+                weak_evidence,
+            )?;
             session.status = SessionStatus::Thinking;
-        }
+            facts
+        };
 
         Ok(recalled_nodes)
     }
@@ -275,4 +275,44 @@ impl FastThinkManager {
         self.commit_as_in_group(session_id, None, actor_id, user_id, None)
             .await
     }
+}
+
+pub(super) fn insert_recalled_facts(
+    session: &mut ThinkingSession,
+    memories: Vec<crate::core::helixir_client::SearchResult>,
+    parent: NodeIndex,
+    limits: &FastThinkLimits,
+    weak_evidence: bool,
+) -> Result<Vec<RecalledFact>, FastThinkError> {
+    let mut facts = Vec::new();
+    let ceiling = limits.max_thoughts.saturating_sub(limits.conclude_reserve);
+    for memory in memories {
+        if session.thought_count() >= ceiling {
+            break;
+        }
+        const MAX_RECALLED_CHARS: usize = 4096;
+        let content_truncated = memory.content.chars().count() > MAX_RECALLED_CHARS;
+        let excerpt: String = memory.content.chars().take(MAX_RECALLED_CHARS).collect();
+        let content = if weak_evidence {
+            format!(
+                "[weak recall, score {:.2} — below the primary evidence bar] {}",
+                memory.score, excerpt
+            )
+        } else {
+            excerpt
+        };
+        let node =
+            session.add_recalled_thought(&content, &memory.id, memory.score, parent, limits)?;
+        facts.push(RecalledFact {
+            thought_idx: node.index(),
+            memory_id: memory.id,
+            content,
+            content_truncated,
+            score: memory.score,
+            weak_evidence,
+            created_at: memory.created_at,
+            metadata: memory.metadata,
+        });
+    }
+    Ok(facts)
 }

@@ -211,6 +211,12 @@ QUERY resolveMemoryContradictions(memory_id: String, strategy: String) =>
   edges <- memory::OutE<CONTRADICTS>::WHERE(_::{resolved}::EQ(0))
   updated <- edges::UPDATE({ resolved: 1, resolution_strategy: strategy })
   RETURN updated
+// Agent resolution is pair-scoped; the bulk route above is maintenance-only.
+QUERY resolveMemoryContradictionPair(from_id: String, to_id: String, strategy: String) =>
+  memory <- N<Memory>({memory_id: from_id})::FIRST
+  edges <- memory::OutE<CONTRADICTS>::WHERE(_::{resolved}::EQ(0))::WHERE(_::ToN::{memory_id}::EQ(to_id))
+  updated <- edges::UPDATE({ resolved: 1, resolution_strategy: strategy })
+  RETURN updated
 QUERY addMemorySupersession(new_id: String, old_id: String, reason: String, superseded_at: String, is_contradiction: I64) =>
   new_memory <- N<Memory>({memory_id: new_id})::FIRST
   old_memory <- N<Memory>({memory_id: old_id})::WHERE(_::{immutable}::EQ(0))::WHERE(_::{source}::NEQ("raw_input"))::FIRST
@@ -908,8 +914,9 @@ QUERY checkUserMemoryLink(user_id: String, memory_id: String) =>
 
 QUERY getMemoryContradictions(memory_id: String) =>
   memory <- N<Memory>({memory_id: memory_id})::FIRST
-  contradicts_out <- memory::Out<CONTRADICTS>
-  contradicts_in <- memory::In<CONTRADICTS>
+  // Active controversy only; full graph/history projections retain all edges.
+  contradicts_out <- memory::OutE<CONTRADICTS>::WHERE(_::{resolved}::EQ(0))::ToN
+  contradicts_in <- memory::InE<CONTRADICTS>::WHERE(_::{resolved}::EQ(0))::FromN
   RETURN contradicts_out, contradicts_in
 
 QUERY globalVectorSearch(query_vector: [F64], limit: I64) =>

@@ -15,6 +15,7 @@
 //! Public surface kept identical to the pre-split `engine.rs`.
 
 mod chain;
+mod contradiction_context;
 mod edges;
 mod engine;
 mod infer;

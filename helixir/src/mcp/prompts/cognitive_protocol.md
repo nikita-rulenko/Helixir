@@ -364,8 +364,11 @@ on). Three habits make you a good citizen:
 
 Your outbox (`pending_outcomes` on any add_memory) may carry:
 - `contradiction_review` — a dispute touching YOUR memory; settle it with
-  `resolve_contradiction` (confirm / retract / preference — all
-  non-destructive);
+  `resolve_contradiction(actor_id, from_id, to_id, resolution)` with the exact
+  notice pair (confirm / retract / preference — all non-destructive). Both
+  records must be writable in one security domain; only that pair is retired.
+  On permission denial, ask an authorized moderator/operator, never switch
+  actor identity to bypass the check;
 - `ops_alert` — the memory's own health watchdog (Hygieia) reporting an
   incident or a self-heal; surface it to your human.
 
@@ -396,7 +399,7 @@ For a single fact with no weighing, plain add_memory is correct.
 1. `think_recall` lands stored facts INSIDE the reasoning tree — the
    evidence is part of the thought process, not a separate lookup.
 2. `think_commit` persists ONE synthesized conclusion with SUPPORTS
-   provenance edges from every recalled fact — the next agent (or the
+   provenance edges from selected recalled evidence — the next agent (or the
    next session) inherits the WHY, not just the answer. It is fast
    (seconds).
 3. RBAC is permanent, so timeouts fail closed: a partial commit has no explicit
@@ -411,7 +414,7 @@ think_add(content, thought_type, actor_id)     <- add reasoning steps
   |
 think_recall(query, actor_id)                   <- pull facts from main memory (read-only)
   |
-think_conclude(conclusion, actor_id)            <- mark your decision
+think_conclude(conclusion, supporting_idx, actor_id) <- select evidence and mark your decision
   |
 think_commit(actor_id, user_id, group_id)       <- save conclusion to persistent memory
 ```
@@ -421,12 +424,24 @@ think_commit(actor_id, user_id, group_id)       <- save conclusion to persistent
 think_start(session_id="retry-policy", initial_thought="Pick a retry policy for the aurora service", actor_id="agent")
 think_add(content="transient outages last under a minute", thought_type="observation", parent_idx=0, actor_id="agent")
 think_recall(query="aurora service outages queue", parent_idx=0, user_id="agent", actor_id="agent")   # pulls 2 known facts in
-think_conclude(conclusion="Exponential backoff capped at 90s with jitter", supporting_idx=[1], actor_id="agent")
+# Inspect recalled_facts, then choose the returned thought_idx values that
+# actually support the policy. Do not copy all thought_indices blindly.
+think_conclude(conclusion="Exponential backoff capped at 90s with jitter", supporting_idx=<selected existing indices>, actor_id="agent")
 think_commit(actor_id="agent", user_id="agent", group_id="team")   # -> one memory, SUPPORTS edges
 ```
 
 ### Thought types:
 `reasoning`, `hypothesis`, `observation`, `question`
+
+### Inspect evidence before committing:
+`think_recall` returns `recalled_facts` mapping `thought_idx` to `memory_id`,
+bounded `content`, `content_truncated`, `score`, `weak_evidence`, `created_at`,
+and search `metadata`. Check historical/superseded and weak sources; inspect the
+original source if a truncated excerpt omits necessary detail. Selecting one
+recall does not select its siblings. Selecting no evidence does not attach all
+recalled sources. Nonexistent parent/support indices return `INVALID_PARAMS`
+without mutating the session. Search `controversy` means unresolved dispute;
+settled edges remain available in graph/history but are not current disputes.
 
 ### Utility:
 - `think_status(actor_id)` — inspect only your current session

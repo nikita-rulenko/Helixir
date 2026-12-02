@@ -81,6 +81,9 @@ pub(crate) use process::*;
 #[path = "helixir/watch.rs"]
 mod watch;
 pub(crate) use watch::*;
+#[path = "helixir/watch_status.rs"]
+mod watch_status;
+pub(crate) use watch_status::*;
 #[path = "helixir/gateway.rs"]
 mod gateway;
 pub(crate) use gateway::*;

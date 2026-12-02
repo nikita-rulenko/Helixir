@@ -8,6 +8,7 @@ use crate::{
     core::{config::HelixirConfig, helixir_client::HelixirClient},
     toolkit::fast_think::{FastThinkLimits, FastThinkManager},
 };
+use rmcp::ServerHandler;
 
 #[test]
 fn empty_user_graph_error_matches_helixdb_payload() {
@@ -62,6 +63,17 @@ fn gateway_can_fail_closed_when_auth_is_required() {
     );
 }
 
+#[test]
+fn uninitialized_gateway_server_advertises_complete_tool_surface() {
+    let client = HelixirClient::new(HelixirConfig::default()).unwrap();
+    let server = HelixirMcpServer::new(client);
+
+    let tools = server.tool_router.list_all();
+    assert_eq!(tools.len(), 23);
+    assert!(tools.iter().any(|tool| tool.name == "search_memory"));
+    assert!(server.get_info().capabilities.tools.is_some());
+}
+
 #[tokio::test]
 async fn two_reload_generations_keep_one_ingest_worker() {
     let first = Arc::new(HelixirClient::new(HelixirConfig::default()).unwrap());
@@ -92,4 +104,60 @@ async fn two_reload_generations_keep_one_ingest_worker() {
         &worker.tooling.load_full(),
         &third.tooling_arc()
     ));
+}
+
+#[tokio::test]
+async fn failed_initialization_recovers_and_concurrent_callers_bootstrap_once() {
+    use axum::{Json, http::StatusCode, response::IntoResponse};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    let available = Arc::new(AtomicBool::new(false));
+    let health_calls = Arc::new(AtomicUsize::new(0));
+    let ontology_loads = Arc::new(AtomicUsize::new(0));
+    let router = axum::Router::new().fallback(axum::routing::post({
+        let available = Arc::clone(&available);
+        let health_calls = Arc::clone(&health_calls);
+        let ontology_loads = Arc::clone(&ontology_loads);
+        move |uri: axum::http::Uri| {
+            let available = Arc::clone(&available);
+            let health_calls = Arc::clone(&health_calls);
+            let ontology_loads = Arc::clone(&ontology_loads);
+            async move {
+                let value = match uri.path() {
+                    "/health" => {
+                        health_calls.fetch_add(1, Ordering::SeqCst);
+                        if !available.load(Ordering::SeqCst) {
+                            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                        }
+                        serde_json::json!({})
+                    }
+                    "/checkOntologyInitialized" => serde_json::json!({"thing": {}}),
+                    "/getAllConcepts" => {
+                        ontology_loads.fetch_add(1, Ordering::SeqCst);
+                        serde_json::json!({"concepts": []})
+                    }
+                    _ => serde_json::json!({}),
+                };
+                Json(value).into_response()
+            }
+        }
+    }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let client = HelixirClient::new(HelixirConfig {
+        host: "127.0.0.1".to_string(),
+        port,
+        ..Default::default()
+    })
+    .unwrap();
+    assert!(client.initialize().await.is_err());
+    available.store(true, Ordering::SeqCst);
+    let (first, second) = tokio::join!(client.initialize(), client.initialize());
+    first.unwrap();
+    second.unwrap();
+    client.initialize().await.unwrap();
+    assert_eq!(health_calls.load(Ordering::SeqCst), 2);
+    assert_eq!(ontology_loads.load(Ordering::SeqCst), 1);
+    task.abort();
 }

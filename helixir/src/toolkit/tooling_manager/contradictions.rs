@@ -294,4 +294,27 @@ impl ToolingManager {
             .map_err(|e| ToolingError::Database(e.to_string()))?;
         Ok(())
     }
+
+    /// Retire only the requested directed pair after facade authorization.
+    /// The HQL predicate prevents a concurrent unrelated edge from being drained.
+    pub(crate) async fn resolve_memory_contradiction_pair(
+        &self,
+        from_id: &str,
+        to_id: &str,
+        strategy: &str,
+    ) -> Result<bool, ToolingError> {
+        let response = self
+            .db
+            .execute_query::<serde_json::Value, _>(
+                "resolveMemoryContradictionPair",
+                &serde_json::json!({"from_id": from_id, "to_id": to_id, "strategy": strategy}),
+            )
+            .await
+            .map_err(|error| ToolingError::Database(error.to_string()))?;
+        let updated = response
+            .get("updated")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| ToolingError::Database("invalid pair-resolution response".into()))?;
+        Ok(!updated.is_empty())
+    }
 }

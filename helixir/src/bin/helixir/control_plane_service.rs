@@ -317,7 +317,7 @@ fn launchd_plist(exe: &Path, home: &Path, actor: &str) -> String {
 <plist version="1.0"><dict>
 <key>Label</key><string>{SERVICE_LABEL}</string>
 <key>ProgramArguments</key><array><string>{}</string><string>supervisor</string></array>
-<key>EnvironmentVariables</key><dict><key>HELIXIR_RBAC_ACTOR</key><string>{}</string><key>PATH</key><string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string></dict>
+<key>EnvironmentVariables</key><dict><key>HELIXIR_RBAC_ACTOR</key><string>{}</string><key>NO_PROXY</key><string>localhost,127.0.0.1,::1</string><key>no_proxy</key><string>localhost,127.0.0.1,::1</string><key>PATH</key><string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string></dict>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 <key>StandardOutPath</key><string>{}/.helixir/supervisor.out.log</string>
 <key>StandardErrorPath</key><string>{}/.helixir/supervisor.err.log</string>
@@ -333,7 +333,7 @@ fn launchd_plist(exe: &Path, home: &Path, actor: &str) -> String {
 #[cfg(any(target_os = "linux", test))]
 fn systemd_unit(exe: &Path, actor: &str) -> String {
     format!(
-        "[Unit]\nDescription=Helixir control-plane host supervisor\nAfter=default.target\n\n[Service]\nExecStart={} supervisor\nEnvironment=HELIXIR_RBAC_ACTOR={}\nEnvironment=PATH=/usr/local/bin:/usr/bin:/bin\nRestart=always\nRestartSec=2\n\n[Install]\nWantedBy=default.target\n",
+        "[Unit]\nDescription=Helixir control-plane host supervisor\nAfter=default.target\n\n[Service]\nExecStart={} supervisor\nEnvironment=HELIXIR_RBAC_ACTOR={}\nEnvironment=NO_PROXY=localhost,127.0.0.1,::1\nEnvironment=no_proxy=localhost,127.0.0.1,::1\nEnvironment=PATH=/usr/local/bin:/usr/bin:/bin\nRestart=always\nRestartSec=2\n\n[Install]\nWantedBy=default.target\n",
         exe.display(),
         actor
     )
@@ -390,10 +390,14 @@ mod tests {
         let plist = launchd_plist(exe, Path::new("/Users/operator"), "operator");
         assert!(plist.contains("<key>KeepAlive</key><true/>"));
         assert!(plist.contains("<string>supervisor</string>"));
+        assert!(plist.contains("<key>NO_PROXY</key><string>localhost,127.0.0.1,::1</string>"));
+        assert!(plist.contains("<key>no_proxy</key><string>localhost,127.0.0.1,::1</string>"));
         assert!(!plist.contains("sh -c"));
         let unit = systemd_unit(exe, "operator");
         assert!(unit.contains("Restart=always"));
         assert!(unit.contains("ExecStart=/opt/helixir/current/helixir supervisor"));
+        assert!(unit.contains("Environment=NO_PROXY=localhost,127.0.0.1,::1"));
+        assert!(unit.contains("Environment=no_proxy=localhost,127.0.0.1,::1"));
     }
 
     #[test]

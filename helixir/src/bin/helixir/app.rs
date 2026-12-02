@@ -67,23 +67,7 @@ pub(crate) async fn run() -> Result<()> {
         match cmd {
             WatchCmd::Start { interval } => return watch_start(*interval),
             WatchCmd::Stop => return stop_process("watch"),
-            WatchCmd::Status => {
-                let Some(state) = read_pid_state("watch") else {
-                    println!("watch: stopped (no pid file)");
-                    return Ok(());
-                };
-                let pid = state.get("pid").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-                println!(
-                    "watch: {}  pid={pid}  journal={}",
-                    if is_alive(pid) {
-                        "running"
-                    } else {
-                        "STALE (process gone)"
-                    },
-                    helixir::agents::hygieia::journal_path().display()
-                );
-                return Ok(());
-            }
+            WatchCmd::Status => return watch_status(),
             WatchCmd::Install => return watch_install(),
             WatchCmd::Uninstall => return watch_uninstall(),
             WatchCmd::Run { .. } => {} // needs the client — fall through

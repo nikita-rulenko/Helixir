@@ -14,6 +14,7 @@
 
 mod client;
 mod concepts;
+mod contradictions;
 mod error;
 mod graph;
 mod memory;
@@ -23,9 +24,11 @@ pub use client::{HelixirAdmin, HelixirClient};
 pub use error::HelixirClientError;
 pub use memory::SearchParams;
 pub use types::{
-    AddMemoryResult, ChainNode, GraphEdge, GraphNode, GraphResult, ReasoningChain,
-    ReasoningChainResult, SearchResult, UpdateResult,
+    AddMemoryResult, ChainNode, ContradictionResolutionResult, GraphEdge, GraphNode, GraphResult,
+    ReasoningChain, ReasoningChainResult, SearchResult, UpdateResult,
 };
+
+pub(crate) use contradictions::contradiction_strategy;
 
 #[cfg(test)]
 mod tests {

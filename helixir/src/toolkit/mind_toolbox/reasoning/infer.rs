@@ -29,20 +29,21 @@ impl ReasoningEngine {
             return Ok(Vec::new());
         }
 
-        let system_prompt = r#"You are a reasoning engine that finds logical connections between memories. You MUST find at least one relationship if the memories share ANY topic, entity, or context.
+        let system_prompt = r#"You are a reasoning engine that finds logical connections between memories. Do not force a logical connection from topical similarity alone.
 
 Output a JSON OBJECT with a single key "relations" whose value is an array. Each element:
-{"existing_index": 0, "type": "IMPLIES|BECAUSE|CONTRADICTS|SUPPORTS", "strength": 0-100}
+{"existing_index": 0, "type": "IMPLIES|BECAUSE|CONTRADICTS|SUPPORTS|RELATES_TO", "strength": 0-100}
 Example: {"relations": [{"existing_index": 0, "type": "SUPPORTS", "strength": 75}]}
 
 Relation types:
-- SUPPORTS: they share the same topic, reinforce each other, or provide evidence for the same conclusion (MOST COMMON — use when in doubt)
+- SUPPORTS: one provides evidence for the other's claim
+- RELATES_TO: merely related topics, without evidence or logical incompatibility
 - IMPLIES: one logically leads to or suggests the other
 - BECAUSE: one is a cause/reason for the other
-- CONTRADICTS: they conflict or are incompatible
+- CONTRADICTS: mutually exclusive claims about the SAME subject under the SAME conditions; different projects, configurations or measurement times can coexist
 
 Rules:
-- If both memories mention the same project, person, technology, or concept → at minimum SUPPORTS (strength 50-70)
+- Shared project, person, technology or concept alone is not SUPPORTS or CONTRADICTS
 - If one memory is a consequence of another → IMPLIES (strength 60-90)
 - If one memory explains why another is true → BECAUSE (strength 60-90)
 - Include relations with strength >= 40
@@ -201,12 +202,7 @@ fn parse_relations_response(
                     to_memory_id: target_id.clone(),
                     to_memory_content: target_content.clone(),
                     from_memory_content: new_memory_content.to_string(),
-                    relation_type: match r.get("type")?.as_str()? {
-                        "IMPLIES" => ReasoningType::Implies,
-                        "BECAUSE" => ReasoningType::Because,
-                        "CONTRADICTS" => ReasoningType::Contradicts,
-                        _ => ReasoningType::Supports,
-                    },
+                    relation_type: ReasoningType::from_token(r.get("type")?.as_str()?),
                     strength: r.get("strength")?.as_i64()? as i32,
                     reasoning_id: Some("llm_inferred".to_string()),
                 })
@@ -246,10 +242,11 @@ async fn infer_relations_chunk(
     let system_prompt = r#"You connect NEW memories to their candidate existing memories with typed logical edges.
 
 For EACH new atom, decide which of ITS OWN candidates carry a relationship, and of what type:
-- SUPPORTS: same topic / reinforce / evidence for the same conclusion (most common)
+- SUPPORTS: one provides evidence for the other's claim, not merely a shared topic
+- RELATES_TO: topical association without evidence or logical conflict
 - IMPLIES: one logically leads to or suggests the other
 - BECAUSE: one is a cause/reason for the other
-- CONTRADICTS: they conflict or are incompatible
+- CONTRADICTS: mutually exclusive claims about the SAME subject under the SAME conditions. Measurements from different projects, configurations, workloads or times can coexist. An explanation does not contradict the fact it explains.
 
 Output ONLY a JSON object: {"relations":[{"atom":0,"candidate":0,"type":"SUPPORTS","strength":70}]}
 - "atom" indexes the NEW atoms; "candidate" indexes THAT atom's own candidate list.
@@ -284,12 +281,9 @@ Output ONLY a JSON object: {"relations":[{"atom":0,"candidate":0,"type":"SUPPORT
                     to_memory_id: target_id.clone(),
                     to_memory_content: target_content.clone(),
                     from_memory_content: new_content.clone(),
-                    relation_type: match r.get("type").and_then(|t| t.as_str()) {
-                        Some("IMPLIES") => ReasoningType::Implies,
-                        Some("BECAUSE") => ReasoningType::Because,
-                        Some("CONTRADICTS") => ReasoningType::Contradicts,
-                        _ => ReasoningType::Supports,
-                    },
+                    relation_type: ReasoningType::from_token(
+                        r.get("type").and_then(|t| t.as_str()).unwrap_or(""),
+                    ),
                     strength: r.get("strength").and_then(|s| s.as_i64()).unwrap_or(60) as i32,
                     reasoning_id: Some("llm_inferred".to_string()),
                 })
