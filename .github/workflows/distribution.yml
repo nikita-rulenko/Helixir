@@ -55,7 +55,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          # Publishing tools may need compatibility repairs after a tag is cut.
+          # Product archives remain bound to inputs.tag and its checksums.
+          ref: ${{ github.sha }}
 
       - name: Download immutable checksums
         run: gh release download "${{ inputs.tag }}" --pattern SHA256SUMS --dir distribution

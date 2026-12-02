@@ -66,11 +66,9 @@ def render(
     base = validate_base_url(
         base_url or f"https://github.com/{repository}/releases/download/{tag}"
     )
-    # Platform-specific archive names end in arm64/x86_64, so Homebrew may
-    # otherwise infer "64" as the formula version even though the release URL
-    # contains the semantic tag. Keep the release version explicit for both
-    # public and local preflight formulae.
-    version_line = f'  version "{version}"\n'
+    # Canonical release URLs carry the semantic version. Local/custom fixture
+    # roots need an explicit version because archive names end in arm64/x86_64.
+    version_line = f'  version "{version}"\n' if base_url is not None else ""
     assets = CLIENT_ASSETS if package == "helixir-client" else SERVER_ASSETS
 
     def source(asset_key: str, indent: str = "    ") -> str:
