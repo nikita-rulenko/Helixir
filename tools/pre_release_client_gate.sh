@@ -207,10 +207,9 @@ assert_docker_alive
 cp "$client_archive" "$work/client-archive.tar.gz"
 docker run --rm --platform "linux/$arch" \
   -v "$repo_root:/src:ro" -v "$work:/work" -w /work debian:12-slim sh -ec '
-    rm -f /etc/apt/sources.list.d/debian.sources
-    printf "deb http://deb.debian.org/debian bookworm main\n" >/etc/apt/sources.list
+    # Keep matching security/update repositories for packages already in the image.
     apt-get update >/dev/null
-    DEBIAN_FRONTEND=noninteractive apt-get install -y dpkg-dev >/dev/null
+    DEBIAN_FRONTEND=noninteractive apt-get install -y dpkg-dev
     /src/tools/build_client_deb.sh --archive /work/client-archive.tar.gz \
       --version "$1" --arch "$2" --output /work/apt
     cd /work/apt
