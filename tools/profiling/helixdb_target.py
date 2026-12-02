@@ -50,12 +50,24 @@ def safe_name(value: str, kind: str) -> None:
         raise TargetError(f"unsafe {kind} name: {value}")
 
 
+def validate_internal_network(name: str) -> None:
+    """Require a named disposable network with no external routing."""
+    safe_name(name, "network")
+    rows = json.loads(run(["docker", "network", "inspect", name]))
+    if len(rows) != 1 or rows[0].get("Internal") is not True:
+        raise TargetError("telemetry replica network must be internal")
+
+
 def reset(args: argparse.Namespace) -> None:
     validate_daemon(args.daemon_id)
     safe_name(args.container, "container")
     safe_name(args.volume, "volume")
     if args.port == 6970 or not 1024 <= args.port <= 65535:
         raise TargetError("profile port is invalid or aliases production 6970")
+    network = getattr(args, "network", None)
+    if network:
+        # Fail before removing any existing disposable container/volume.
+        validate_internal_network(network)
     archive = args.archive.expanduser().resolve()
     if not archive.is_file() or sha256(archive) != args.archive_sha256:
         raise TargetError("cold archive is missing or its SHA-256 changed")
@@ -113,6 +125,7 @@ def reset(args: argparse.Namespace) -> None:
             str(args.memory_bytes),
             "--cpus",
             str(args.cpus),
+            *(["--network", network] if network else []),
             "--publish",
             f"{args.port}:6969",
             "--volume",
@@ -178,6 +191,7 @@ def parser() -> argparse.ArgumentParser:
     reset_parser.add_argument("--cpus", type=float, default=1.0)
     reset_parser.add_argument("--strip-components", type=int, default=1)
     reset_parser.add_argument("--helper-image", default="alpine:3.22")
+    reset_parser.add_argument("--network", help="Optional internal disposable network")
     reset_parser.set_defaults(handler=reset)
     wait_parser = commands.add_parser("wait")
     wait_parser.add_argument("--daemon-id", required=True)

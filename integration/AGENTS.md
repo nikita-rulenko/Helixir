@@ -77,6 +77,15 @@ Flow: `think_start → think_add (build the tree) → think_recall →
 think_conclude (required) → think_commit` (once). Reuse one `session_id`;
 `think_discard` if it led nowhere.
 
+Inspect `think_recall.recalled_facts`: each entry maps `thought_idx` to its
+`memory_id`, bounded `content`, `content_truncated`, `score`, `weak_evidence`,
+`created_at`, and search `metadata`. Select only facts that support the conclusion
+in `supporting_idx`; never blindly copy every returned index. Check superseded
+sources, weak evidence, and truncated excerpts before relying on them. Selecting
+one recall does not include its siblings, and an empty selection does not attach
+all recalled facts. Nonexistent parent/support indices return `INVALID_PARAMS`
+without changing the session.
+
 ### 5. You are part of a swarm
 Every execution instance — the root agent as well as a delegated worker or
 sub-agent — calls
@@ -89,7 +98,10 @@ this memory right now (and exposes forgotten daemons); global-admin
 `list_users(actor_id=...)` orients registered identities. Watch
 `pending_outcomes`: `contradiction_review` means a dispute
 touches YOUR memory — settle it with `resolve_contradiction`
-(confirm/retract/preference, all non-destructive); `ops_alert` is the
+(actor_id plus the exact from_id/to_id and confirm/retract/preference, all
+non-destructive). Both records must be writable in one security domain; only
+that pair is retired. On denial, ask an authorized moderator/operator, never
+switch actor identity to bypass it. `ops_alert` is the
 memory's own health watchdog speaking — relay it to your human.
 Call `agent_farewell(actor_id=..., agent_id=...)` exactly once when a one-shot
 execution instance exits.
@@ -149,6 +161,8 @@ facts, not trivia.
 - **Superseded results are history**: a result with `superseded: true` was
   replaced (`superseded_by` names the current version). Never act on it as
   current truth — prefer the successor.
+- **Controversy means unresolved disagreement**: settled contradictions remain
+  in graph/history views but are not current disputes.
 - **Say goodbye**: one-shot agents call `agent_farewell(actor_id=..., agent_id=...)` on
   exit — otherwise the roster shows a stale "working" forever (it will be
   flagged `derived_status: stale`, but a clean `done` is better).

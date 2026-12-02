@@ -325,12 +325,14 @@ jobs:
       - name: install and verify required NLI model
         working-directory: helixir
         run: ./target/debug/helixir model download
-      - name: cargo test --lib
+      - name: cargo test --lib --bin helixir
         working-directory: helixir
-        run: cargo test --lib --locked || cargo test --lib
+        run: cargo test --lib --bin helixir --locked || cargo test --lib --bin helixir
       - name: helixir-client tests
         working-directory: helixir-client
         run: cargo test --locked
+      - name: MCP cold-start and recovery regression (no models or production data)
+        run: make test-gateway-boot
 
   msrv:
     name: MSRV (1.88)

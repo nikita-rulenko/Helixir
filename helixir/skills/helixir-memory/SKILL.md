@@ -102,6 +102,19 @@ credential. Commit one coherent conclusion; discard dead ends. Under permanent
 RBAC, a timed-out session fails closed rather than guessing an owner/group and
 auto-persisting a partial conclusion.
 
+Inspect `think_recall.recalled_facts` before concluding: each entry maps
+`thought_idx` to `memory_id`, a bounded `content` excerpt, `content_truncated`,
+`score`, `weak_evidence`, `created_at`, and search `metadata`. Follow superseded
+sources to their successor and do not treat weak evidence as established fact.
+If an excerpt is truncated, inspect the source before relying on missing detail.
+Pass only relevant existing indices in `supporting_idx`, not the entire recall
+list. Selecting one recalled fact does not select its siblings; selecting none
+does not automatically attach all recalled sources as evidence. Invalid parent
+or support indices return `INVALID_PARAMS` without changing the session.
+
+Search `controversy` describes unresolved disputes. A settled contradiction can
+remain visible in graph/history views without being a current disagreement.
+
 ## RBAC operating contract
 
 RBAC is permanently enabled, graph-backed in HelixDB, and the single source of
@@ -170,8 +183,12 @@ Outbox payloads are owner/admin-only. Never change `user_id` to bypass an
 Every `add_memory` result may also deliver `pending_outcomes` from earlier
 buffered work:
 
-- `contradiction_review` must be settled with `resolve_contradiction` using
-  `confirm`, `retract`, or `preference`; all three preserve history;
+- `contradiction_review` must be settled with
+  `resolve_contradiction(actor_id, from_id, to_id, resolution)` using the exact
+  notice pair and `confirm`, `retract`, or `preference`; all preserve history.
+  Both records must be writable in one security domain; only that pair is
+  retired. On denial, ask an authorized moderator/operator, never change actor
+  identity to bypass it;
 - `ops_alert` is a Hygieia health incident or recovery and must be surfaced to
   the operator;
 - repeated contradiction verdicts may return a `rule_proposal`. Adopt only the

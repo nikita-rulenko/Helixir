@@ -23,10 +23,10 @@ from .runtime import (
     preflight,
     process_memory,
     reset_target,
-    run_scenario,
     scenario_env,
     workload_identity,
 )
+from .scenario import run_scenario
 
 __all__ = [
     "HarnessError",

@@ -89,6 +89,13 @@ def model_free_calls(actor: str) -> tuple[tuple[str, dict], ...]:
     )
 
 
+def require_tool_success(name: str, result: dict) -> None:
+    """Fail the release probe when MCP delivered a tool-level failure."""
+
+    if result.get("isError"):
+        raise RuntimeError(f"{name} returned an MCP tool error")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--gateway", required=True)
@@ -149,7 +156,8 @@ def main() -> None:
     outcomes: dict[str, str] = {}
     for name, arguments in model_free_calls(args.actor):
         result = session.request("tools/call", {"name": name, "arguments": arguments})
-        outcomes[name] = "error" if result.get("isError") else "ok"
+        require_tool_success(name, result)
+        outcomes[name] = "ok"
 
     print(
         json.dumps(

@@ -122,11 +122,23 @@ actor-bound. Historical pre-RBAC timeouts could auto-save incomplete work;
 permanent RBAC timeouts fail closed because no owner/group was supplied for a
 partial write.
 
+Inspect `think_recall.recalled_facts` before choosing `supporting_idx`. Each
+entry maps a `thought_idx` to `memory_id`, bounded `content`,
+`content_truncated`, `score`, `weak_evidence`, `created_at`, and search
+`metadata`. Check supersession, weak evidence and truncated excerpts; select
+only facts that actually support the conclusion, never all indices by default.
+Selecting a recall does not select its siblings. An empty selection does not
+attach all recalled sources. Invalid parent/support indices return
+`INVALID_PARAMS` without changing the session.
+
 Worked episode: "pick a retry policy" → think_start with the question →
 think_add the observation ("outages last under a minute") → think_recall
 ("aurora outages queue") pulls two known facts in → think_conclude
 ("exponential backoff capped at 90s with jitter") → think_commit. Result:
 one memory whose SUPPORTS edges point at the recalled evidence.
+
+Search `controversy` describes unresolved disputes; settled contradiction edges
+remain in graph/history views without being current disagreement.
 
 ## The swarm (collective tier)
 
@@ -138,7 +150,10 @@ fake memory for presence. Passing the same
 instances under logical principals; global-admin `list_users(actor_id=...)` =
 which identities exist. In
 `pending_outcomes`: `contradiction_review` → settle with
-`resolve_contradiction(from_id, to_id, confirm|retract|preference)`;
+`resolve_contradiction(actor_id, from_id, to_id, confirm|retract|preference)`.
+Both records must be writable in one security domain; only that pair is
+retired. Ask an authorized moderator/operator on denial; never switch actor
+identity to bypass it;
 `ops_alert` → the memory's health watchdog (Hygieia) — tell your human.
 
 - **Say goodbye**: one-shot agents call `agent_farewell(actor_id=..., agent_id=...)` on

@@ -4,6 +4,7 @@ import copy
 import datetime as dt
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -108,6 +109,56 @@ class ReleaseMemoryEvidenceTests(unittest.TestCase):
         self.assertEqual(result["faithful_runs"], 2)
         self.assertEqual(result["verified_scenarios"], 2)
 
+    def provider_evidence(self, provider="deepseek", model="deepseek-flash") -> None:
+        self.evidence.update(schema_version=2, release_tag="v0.18.1",
+                             llm_runtime={"provider": provider, "model": model})
+        for run in self.evidence["runs"]:
+            run["llm_runtime"] = dict(self.evidence["llm_runtime"])
+        self.write()
+
+    def test_new_release_accepts_explicit_provider_coverage(self) -> None:
+        for provider, model in (("deepseek", "deepseek-flash"),
+                                ("deepseek", "deepseek-v4-flash"),
+                                ("cerebras", "gpt-oss-120b")):
+            with self.subTest(provider=provider, model=model):
+                self.provider_evidence(provider, model)
+                result = verifier.verify_evidence(self.path, self.root, "v0.18.1", now=NOW)
+                self.assertEqual(result["llm_runtime"], {"provider": provider, "model": model})
+
+    def test_new_release_cannot_reuse_legacy_implicit_provider_schema(self) -> None:
+        self.evidence["release_tag"] = "v0.18.1"
+        self.write()
+        with self.assertRaisesRegex(verifier.EvidenceError, "schema_version 2"):
+            verifier.verify_evidence(self.path, self.root, "v0.18.1", now=NOW)
+
+    def test_new_release_rejects_missing_or_unapproved_provider_coverage(self) -> None:
+        for runtime in (None, {}, {"provider": "deepseek", "model": "unknown"},
+                        {"provider": "cerebras", "model": "deepseek-flash"},
+                        {"provider": "deepseek", "model": []}):
+            with self.subTest(runtime=runtime):
+                self.provider_evidence()
+                self.evidence["llm_runtime"] = runtime
+                self.write()
+                with self.assertRaisesRegex(verifier.EvidenceError, "LLM provider/model"):
+                    verifier.verify_evidence(self.path, self.root, "v0.18.1", now=NOW)
+
+    def test_repeat_cannot_change_or_omit_provider(self) -> None:
+        for runtime in (None, {"provider": "cerebras", "model": "gpt-oss-120b"}):
+            with self.subTest(runtime=runtime):
+                self.provider_evidence()
+                self.evidence["runs"][1]["llm_runtime"] = runtime
+                self.write()
+                with self.assertRaisesRegex(verifier.EvidenceError, "LLM coverage differs"):
+                    verifier.verify_evidence(self.path, self.root, "v0.18.1", now=NOW)
+
+    def test_direct_script_entrypoint_accepts_clean_pythonpath(self) -> None:
+        import os
+        env = dict(os.environ)
+        env.pop("PYTHONPATH", None)
+        result = subprocess.run([sys.executable, str(Path(verifier.__file__)), "--help"],
+                                cwd=self.root, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_missing_evidence_fails_closed(self) -> None:
         with self.assertRaisesRegex(verifier.EvidenceError, "missing"):
             verifier.verify_evidence(
@@ -126,6 +177,25 @@ class ReleaseMemoryEvidenceTests(unittest.TestCase):
         (self.root / "runtime/a.rs").write_text("fn changed() {}\n", encoding="utf-8")
         with self.assertRaisesRegex(verifier.EvidenceError, "fingerprint drifted"):
             verifier.verify_evidence(self.path, self.root, "v0.18.0", now=NOW)
+
+    def test_vendored_engine_dependency_cannot_be_omitted(self) -> None:
+        vendor = self.root / "helixdb/vendor/lmdb-master3-sys"
+        vendor.mkdir(parents=True)
+        (vendor / "mdb.c").write_text("/* synthetic C fixture */\n", encoding="utf-8")
+        self.assert_rejected("vendored dependencies")
+
+    def test_vendored_engine_dependency_changes_invalidate_evidence(self) -> None:
+        vendor = self.root / "helixdb/vendor/lmdb-master3-sys"
+        vendor.mkdir(parents=True)
+        source = vendor / "mdb.c"
+        source.write_text("/* original C fixture */\n", encoding="utf-8")
+        includes = ["runtime", "helixdb/vendor"]
+        digest, count = verifier.runtime_source_fingerprint(self.root, includes)
+        self.evidence["runtime_source"].update(includes=includes, sha256=digest, file_count=count)
+        self.write()
+        verifier.verify_evidence(self.path, self.root, "v0.18.0", now=NOW)
+        source.write_text("/* changed C fixture */\n", encoding="utf-8")
+        self.assert_rejected("fingerprint drifted")
 
     def test_ignored_machine_artifacts_do_not_change_runtime_fingerprint(self) -> None:
         subprocess.run(

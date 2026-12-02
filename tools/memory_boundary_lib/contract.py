@@ -21,8 +21,12 @@ PROFILER_MODES = {"attach", "postprocess"}
 PROFILER_TARGETS = {"workload", "database"}
 PROFILER_STOP_SIGNALS = {"TERM", "INT"}
 SECRET_PARTS = ("key", "token", "password", "secret", "credential")
-FAITHFUL_LLM_PROVIDER = "cerebras"
-FAITHFUL_LLM_MODEL = "gpt-oss-120b"
+FAITHFUL_LLM_RUNTIMES = frozenset({
+    ("cerebras", "gpt-oss-120b"),
+    ("deepseek", "deepseek-flash"),
+    # Accepted provider alias; reports must preserve the requested model name.
+    ("deepseek", "deepseek-v4-flash"),
+})
 
 
 class HarnessError(RuntimeError):
@@ -273,16 +277,21 @@ def validate_trace(trace: dict[str, Any]) -> None:
                 f"scenarios.{name} contains invalid or secret-shaped command/env"
             )
         target = targets[scenario["target"]]
+        idle = scenario.get("quiescence_seconds")
+        if idle is not None and (
+            not isinstance(idle, int) or isinstance(idle, bool) or not 600 <= idle <= 3600
+        ):
+            raise HarnessError(f"scenarios.{name}.quiescence_seconds must be 600..3600")
         llm_runtime = scenario.get("llm_runtime")
         if llm_runtime is not None and (
             not isinstance(llm_runtime, dict)
             or set(llm_runtime) != {"provider", "model"}
-            or llm_runtime.get("provider") != FAITHFUL_LLM_PROVIDER
-            or llm_runtime.get("model") != FAITHFUL_LLM_MODEL
+            or not all(isinstance(llm_runtime.get(key), str) for key in ("provider", "model"))
+            or (llm_runtime.get("provider"), llm_runtime.get("model"))
+            not in FAITHFUL_LLM_RUNTIMES
         ):
             raise HarnessError(
-                f"scenarios.{name}.llm_runtime must pin "
-                f"{FAITHFUL_LLM_PROVIDER}/{FAITHFUL_LLM_MODEL}"
+                f"scenarios.{name}.llm_runtime must pin an approved provider/model pair"
             )
         if (
             trace["run"]["evidence_lane"] == "faithful"

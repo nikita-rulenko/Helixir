@@ -127,19 +127,38 @@ test: ## Run all tests
 	cd helixir-client && $(CARGO) test --locked
 	$(MAKE) test-helixdb-mock
 	$(MAKE) test-memory-boundary
+	$(MAKE) test-gateway-boot
+	$(MAKE) test-maintenance
+
+.PHONY: test-maintenance
+test-maintenance: ## Model-free cold-backup, deploy and rollback safety contracts
+	$(PYTHON) -m unittest discover -s tools -p 'test_helixir_maintenance*.py'
 
 test-helixdb-mock: ## Test the bounded HelixDB v2.3.5 wire emulator
 	$(CARGO) test --manifest-path helixdb-mock/Cargo.toml --locked
 
-test-helixdb-fork: ## Test the v2 index migration and bounded reader fan-out
+.PHONY: test-gateway-boot
+test-gateway-boot: ## Model-free HTTP MCP cold start, recovery and malformed-input regression
+	$(CARGO) build --manifest-path helixir/Cargo.toml --bin helixir
+	$(CARGO) build --manifest-path helixdb-mock/Cargo.toml --locked
+	$(PYTHON) -m unittest -v tools.test_gateway_boot_recovery
+
+test-helixdb-fork: ## Test v2 ownership, index migration and bounded reader fan-out
 	$(CARGO) fmt --manifest-path helixdb/Cargo.toml --all -- --check
+	$(CARGO) test --manifest-path helixdb/Cargo.toml -p helix-metrics --locked
+	$(CARGO) test --manifest-path helixdb/Cargo.toml -p helix-db --test property_ownership --locked
+	$(CARGO) test --manifest-path helixdb/Cargo.toml -p helix-db --test lmdb_writer_handoff --locked
+	$(CARGO) test --manifest-path helixdb/Cargo.toml -p helix-db test_stress_mixed_read_write_operations --locked -- --test-threads=1
+	$(CARGO) test --manifest-path helixdb/Cargo.toml -p helix-db --doc utils::arena --locked
+	$(CARGO) test --manifest-path helixdb/Cargo.toml -p helix-cli privacy_tests --locked
+	$(CARGO) test --manifest-path helixdb/Cargo.toml -p helix-cli commands::metrics::tests --locked
 	$(CARGO) test --manifest-path helixdb/Cargo.toml -p helix-db startup_backfills_a_new_index_for_existing_nodes --locked
 	$(CARGO) test --manifest-path helixdb/Cargo.toml -p helix-db gateway_opts --locked
 	$(CARGO) test --manifest-path helixdb/Cargo.toml -p helix-db update_over_ --locked
 	$(CARGO) test --manifest-path helixdb/Cargo.toml -p helix-cli commands::build::tests --locked
 
 test-memory-boundary: ## Test the fail-closed differential memory harness (no Docker)
-	$(PYTHON) -m unittest -v tools.test_memory_boundary tools.test_memory_boundary_credentials tools.test_memory_boundary_replay tools.test_profiling_automation tools.test_backend_release tools.test_verify_release_memory_evidence
+	$(PYTHON) -m unittest -v tools.test_memory_boundary tools.test_memory_boundary_credentials tools.test_memory_boundary_replay tools.test_memory_boundary_quiescence tools.test_profiling_automation tools.test_backend_release tools.test_verify_release_memory_evidence
 
 check-memory-boundary: ## Lint and test the emulator plus profiling harness
 	$(CARGO) fmt --manifest-path helixdb-mock/Cargo.toml --all -- --check
@@ -147,7 +166,7 @@ check-memory-boundary: ## Lint and test the emulator plus profiling harness
 	$(CARGO) test --manifest-path helixdb-mock/Cargo.toml --locked
 	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --manifest-path helixdb-mock/Cargo.toml --no-deps --document-private-items
 	$(CARGO) build --manifest-path helixdb-mock/Cargo.toml --profile profiling --locked
-	$(PYTHON) -m unittest -v tools.test_memory_boundary tools.test_memory_boundary_credentials tools.test_memory_boundary_replay tools.test_profiling_automation tools.test_backend_release tools.test_verify_release_memory_evidence
+	$(PYTHON) -m unittest -v tools.test_memory_boundary tools.test_memory_boundary_credentials tools.test_memory_boundary_replay tools.test_memory_boundary_quiescence tools.test_profiling_automation tools.test_backend_release tools.test_verify_release_memory_evidence
 
 test-e2e-manifest: ## Deterministic ignored-E2E inventory and environment ownership check
 	$(PYTHON) tools/e2e_matrix.py --check

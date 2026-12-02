@@ -8,6 +8,11 @@ target/
 /scripts/
 .helix-archives/
 .DS_Store
+# Local test evidence and agent build workspaces (not release source).
+/outputs/
+/tmp/
+/.codex-build/
+/.codex-finalizer/
 # Cargo.lock IS committed (helixir/Cargo.lock) — Helixir ships binaries, so a
 # locked dep graph = reproducible builds, critical with pinned ort/onnxruntime/
 # tokenizers. Do not ignore it. (#11)
@@ -23,6 +28,9 @@ helixir-insights.jsonl
 
 # Generated architecture visualization site (local browsing only)
 /architecture-site/
+
+# Private practical-applications research and all supporting artifacts
+/helixir-applications-research/
 
 # Web control-plane build products (recreated by `make web-build`).
 /helixir/web/node_modules/

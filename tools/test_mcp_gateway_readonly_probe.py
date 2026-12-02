@@ -20,6 +20,14 @@ class GatewayReadonlyProbeTests(unittest.TestCase):
         self.assertEqual(calls[1][1]["user_id"], "release-operator")
         self.assertEqual(calls[1][1]["limit"], 1)
 
+    def test_tool_error_fails_instead_of_reporting_a_green_probe(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "list_memories.*tool error"):
+            probe.require_tool_success("list_memories", {"isError": True})
+
+    def test_success_accepts_both_omitted_and_explicit_false_error_flags(self) -> None:
+        probe.require_tool_success("list_memories", {"content": []})
+        probe.require_tool_success("list_memories", {"isError": False, "content": []})
+
 
 if __name__ == "__main__":
     unittest.main()
