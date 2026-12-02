@@ -385,9 +385,57 @@ def verify_evidence(
     }
 
 
+def verify_operator_waiver(
+    waiver_path: Path, repo_root: Path, release_tag: str
+) -> dict[str, Any]:
+    """Validate the owner's explicit v0.18.1 exception without certifying memory."""
+    repo_root = repo_root.resolve()
+    waiver = _load_json(waiver_path)
+    _reject_private_material(waiver)
+    if release_tag != "v0.18.1" or waiver.get("release_tag") != release_tag:
+        raise EvidenceError("the operator exception applies only to v0.18.1")
+    if (
+        waiver.get("schema_version") != 1
+        or waiver.get("kind") != "operator_memory_check_waiver"
+        or waiver.get("authority") != "repository_owner"
+        or waiver.get("status") != "waived_by_operator"
+        or waiver.get("memory_gate_run") is not False
+        or "canonical_verdict" in waiver
+    ):
+        raise EvidenceError("an operator waiver must explicitly report memory NOT RUN")
+    skipped = waiver.get("skipped_checks")
+    if not isinstance(skipped, list) or set(skipped) != {
+        "faithful_memory_primary", "faithful_memory_repeat", "long_idle_observation"
+    }:
+        raise EvidenceError("the exception may waive only the declared memory checks")
+    source = waiver.get("runtime_source", {})
+    if not isinstance(source, dict) or source.get("algorithm") != "sha256-nonignored-path-nul-content-nul-v2":
+        raise EvidenceError("unsupported waiver source fingerprint")
+    includes = source.get("includes")
+    if not isinstance(includes, list):
+        raise EvidenceError("waiver runtime_source.includes must be a list")
+    vendor = Path("helixdb/vendor")
+    if (repo_root / vendor).is_dir() and not any(
+        vendor.is_relative_to(_relative_path(repo_root, item)) for item in includes
+    ):
+        raise EvidenceError("waiver must cover maintained vendored dependencies")
+    digest, count = runtime_source_fingerprint(repo_root, includes)
+    if source.get("sha256") != digest or source.get("file_count") != count:
+        raise EvidenceError("waiver does not bind the current runtime source")
+    coverage = waiver.get("completed_functional_checks", {})
+    if not isinstance(coverage, dict) or (coverage.get("live_executions"), coverage.get("unique_live_tests"), coverage.get("optimized_cases")) != (63, 61, 2):
+        raise EvidenceError("waiver must retain completed full and optimized functional checks")
+    for field in ("full_live_report_sha256", "optimized_report_sha256"):
+        _hex(coverage.get(field), field)
+    return {"release_tag": release_tag, "memory_gate_status": "waived_by_operator",
+            "faithful_runs": 0, "runtime_source_sha256": digest, "runtime_source_files": count}
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--evidence", type=Path, required=True)
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--evidence", type=Path)
+    selection.add_argument("--operator-waiver", type=Path)
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--release-tag", required=True)
     return parser.parse_args()
@@ -396,7 +444,10 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
-        result = verify_evidence(args.evidence, args.repo_root, args.release_tag)
+        result = (
+            verify_operator_waiver(args.operator_waiver, args.repo_root, args.release_tag)
+            if args.operator_waiver else verify_evidence(args.evidence, args.repo_root, args.release_tag)
+        )
     except EvidenceError as error:
         print(f"release-memory-evidence: {error}", file=sys.stderr)
         return 2

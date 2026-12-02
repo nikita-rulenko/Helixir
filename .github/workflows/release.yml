@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Bind release to faithful real-HelixDB memory evidence
+      - name: Verify memory evidence or the explicit v0.18.1 operator exception
         shell: bash
         run: |
           version=$(awk -F '"' '/^version[[:space:]]*=/ {print $2; exit}' helixir/Cargo.toml)
@@ -24,10 +24,17 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             test "$GITHUB_REF_NAME" = "$release_tag"
           fi
-          python3 tools/verify_release_memory_evidence.py \
-            --repo-root "$GITHUB_WORKSPACE" \
-            --release-tag "$release_tag" \
-            --evidence "helixir/doc/$release_tag/memory-evidence.json"
+          waiver="helixir/doc/$release_tag/memory-check-waiver.json"
+          if [[ -f "$waiver" ]]; then
+            python3 tools/verify_release_memory_evidence.py \
+              --repo-root "$GITHUB_WORKSPACE" --release-tag "$release_tag" \
+              --operator-waiver "$waiver"
+            echo '::notice::Memory acceptance NOT RUN: repository owner waived it for v0.18.1.'
+          else
+            python3 tools/verify_release_memory_evidence.py \
+              --repo-root "$GITHUB_WORKSPACE" --release-tag "$release_tag" \
+              --evidence "helixir/doc/$release_tag/memory-evidence.json"
+          fi
 
       - uses: dtolnay/rust-toolchain@stable
         with:

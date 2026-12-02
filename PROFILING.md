@@ -289,6 +289,14 @@ representative workload.
 
 ### 7.1 Binding private runs to a public release
 
+For **v0.18.1 only**, the repository owner explicitly waived fresh memory
+primary/repeat and long idle observations. Its source-bound
+`helixir/doc/v0.18.1/memory-check-waiver.json` is checked through the explicit
+`--operator-waiver` CLI. The result says `waived_by_operator` and zero faithful
+runs; it never certifies a memory pass. This exception does not disable package,
+service or functional validation, and cannot authorize another release tag.
+The normal evidence requirements below remain unchanged for actual runs.
+
 Raw faithful reports stay private, but a release must carry one redacted
 aggregate at `helixir/doc/<tag>/memory-evidence.json`. The aggregate records
 only verdicts, limits, peaks, OOM/restart counts, immutable checksums, and the

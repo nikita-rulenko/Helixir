@@ -138,6 +138,9 @@ evidence states which provider/model was actually tested; one provider's pass
 does not certify another's behavior. Default `algo_opt` searches make no
 generative-LLM calls.
 
+For v0.18.1, the owner waived the fresh long memory check. See the
+[release coverage and limitations](helixir/doc/v0.18.1/notes.md#provider-choice-and-declared-validation-coverage).
+
 ### Remote agent host
 
 Install only the thin client. The Homebrew and APT packages contain the same

@@ -30,19 +30,23 @@
   The first full live run is retained as 62/63 passes; its failed fixture
   assumed that any two facts provided independent structural endpoints.
   The corrected live fixture requires an independent target fact and checks
-  physical endpoint direction. Fresh live successor acceptance is pending.
+  physical endpoint direction. The fresh successor passes all 63 executions
+  (61 unique tests), including that stronger case on its first attempt.
 - [x] Fresh release-built maintained CLI 2.3.5 validates and compiles exactly
   193 HQL handlers using owned arenas. Collection/scalar UPDATE serialization
   is checked against the generated code.
-- [ ] Full applicable isolated E2E and package/service acceptance.
+- [x] Full applicable isolated E2E: 63/63; optimized MCP: 2/2.
+- [ ] Package/service release acceptance.
 - [x] Operator selected DeepSeek-only validation; schema-2 evidence now
   requires explicit matching provider/model coverage in primary and repeat.
   Diagnostics are not silently relabelled, and memory/identity guards remain.
-- [ ] Fresh source-bound primary/repeat memory evidence and public aggregate.
+- [x] Owner decision recorded: long memory primary/repeat and idle observation
+  checks are waived for this tag. No fresh memory-pass aggregate is claimed;
+  see `memory-check-waiver.json`. Extended #177 verification remains open.
 - [ ] Secret/private-artifact review and clean reviewed commits.
 - [x] Candidate branch CI, including native macOS/Ubuntu, frontend/browser,
   strict Clippy, documentation, MSRV and package contracts, passes.
-  This is the earlier candidate; the #197 successor still needs fresh CI.
+  The #197 successor ed5be18 also passes all ten CI jobs.
 - [ ] Green non-publishing release-validation workflow.
 - [ ] Immutable tag, release assets, backend descriptor/source archive and
   package-channel publication verified.
@@ -58,7 +62,9 @@ prove every workload or replace the public release memory gate.
 The 2026-12-02 readiness check found production available with zero recorded
 OOMs/unexpected restarts; that point-in-time check is not a continuous soak.
 The old v0.18.0 public evidence is stale and cannot certify this candidate.
-No v0.18.1 public memory aggregate exists yet.
+No v0.18.1 memory acceptance run was performed. The owner explicitly waived
+that gate; the checked-in exception binds the current source and successful
+functional report digests without presenting them as memory evidence.
 
 Issue #161 is triaged as P2: the old local schema drift is resolved and its
 57 census fields were rechecked; optional UI/doctor acceptance remains open

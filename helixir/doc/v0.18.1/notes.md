@@ -13,6 +13,8 @@ generation provider.
 - Request arenas now own and drop heap-backed property values recursively on
   reset, destruction and partial-construction failure (#177). The production
   allocator remains mimalloc; no diagnostic allocator is substituted.
+  Extended post-workload verification in #177 remains open: the owner waived
+  the fresh long memory check for this release.
 - A narrowly scoped vendored LMDB fix keeps the root writer mutex held through
   spill/remap cleanup (#189). Deterministic original-source controls and linked
   transaction tests cover the handoff; the persisted format is unchanged.
@@ -81,11 +83,16 @@ and neither choice enables an implicit fallback. Current prices depend on
 model, caching and billing period; the recommendation is not a universal
 price or quality comparison.
 
-The operator selected DeepSeek-only release validation. New public memory
-evidence records the provider/model explicitly and requires an identical
-primary/repeat pair. The original allocator, independent memory limits, 85%
-abort guards, exact-source/image checks and cold-state restoration remain
-mandatory. This does not claim Cerebras behavior was retested.
+The operator selected DeepSeek-only functional validation with fallback off.
+Cerebras behavior was not retested.
+
+**Memory acceptance was not run.** The repository owner explicitly waived the
+fresh primary/repeat and long idle observations for v0.18.1 to proceed with
+publication after the other checks. The source-bound
+[`memory-check-waiver.json`](memory-check-waiver.json) records that decision
+and the completed functional report digests; it is not a memory-pass report.
+The strict evidence verifier and resource protections remain available for
+actual memory runs. This release does not certify long-term heap retention.
 
 ## Validation status
 
@@ -96,8 +103,9 @@ twelve fresh stress processes. The application/client/mock matrix passed
 tests, gateway recovery, strict application/client/mock Clippy and rustdoc.
 The structural follow-up passes 419 library and 30 CLI tests, including the
 observed missing-endpoint case and explicit positive/ambiguous alternatives.
-The rebuilt maintained CLI compiles all 193 HQL handlers. These are native
-checks; cross-platform packages and fresh live acceptance remain separate.
+The rebuilt maintained CLI compiles all 193 HQL handlers. All 63 fresh isolated
+live executions (61 unique tests), both optimized MCP cases and all ten branch
+CI jobs pass. Package/service release validation remains a separate gate.
 
 The November local-production candidate passed isolated MCP/RBAC and semantic
 quality checks using DeepSeek with fallback disabled, plus bounded diagnostic
