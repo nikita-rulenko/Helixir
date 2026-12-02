@@ -21,8 +21,13 @@
 - [x] Fresh maintained-engine native regression: 1431 library tests, ten
   ownership regressions, three writer-handoff integrations, selected arena
   doctest, CLI/index/gateway checks and twelve fresh stress processes pass.
-- [ ] Fresh application/client format, tests, check, strict Clippy and docs.
-- [ ] HQL check with the maintained CLI and exact candidate generation.
+- [x] Fresh native application/client/mock matrix: 23 stages pass; 415 library,
+  30 CLI, eleven client and 38 unique emulator tests plus gateway recovery.
+  Application/client/mock formatting, all-target checks, strict Clippy and
+  rustdoc pass. This does not claim clean inherited engine-fork lint/doctests.
+- [x] Fresh release-built maintained CLI 2.3.5 validates and compiles exactly
+  193 HQL handlers using owned arenas. Collection/scalar UPDATE serialization
+  is checked against the generated code.
 - [ ] Full applicable isolated E2E and package/service acceptance.
 - [x] Operator selected DeepSeek-only validation; schema-2 evidence now
   requires explicit matching provider/model coverage in primary and repeat.

@@ -9,7 +9,7 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-const EXPECTED_QUERY_COUNT: usize = 192;
+const EXPECTED_QUERY_COUNT: usize = 193;
 
 #[derive(Debug)]
 struct Query {
@@ -277,27 +277,31 @@ fn classify_expression(
     assignments: &HashMap<String, String>,
     visiting: &mut HashSet<String>,
 ) -> Result<(ReturnKind, MissingBehavior, RowKind), String> {
-    if expression.ends_with("::COUNT") {
-        return Ok((ReturnKind::Count, MissingBehavior::Never, RowKind::Scalar));
+    if let Some(position) = last_top_level_step(expression) {
+        let prefix = &expression[..position];
+        let step = &expression[position + 2..];
+        if step == "COUNT" {
+            return Ok((ReturnKind::Count, MissingBehavior::Never, RowKind::Scalar));
+        }
+        if step.starts_with("UPDATE(") {
+            // Preserve the complete input traversal, including inline expansion.
+            return classify_expression(query, prefix, assignments, visiting);
+        }
+        if step == "FIRST" {
+            let (_, _, row_kind) = classify_expression(query, prefix, assignments, visiting)?;
+            return Ok((ReturnKind::Object, MissingBehavior::GraphError, row_kind));
+        }
+        if matches!(step, "FromN" | "ToN") {
+            let (kind, missing, _) = classify_expression(query, prefix, assignments, visiting)?;
+            return Ok((kind, missing, RowKind::Node));
+        }
     }
-    if let Some(base) = expression.split("::").next()
-        && expression.contains("::UPDATE(")
-    {
-        let (_, missing, row_kind) = classify_variable(query, base, assignments, visiting)?;
-        return Ok((ReturnKind::Object, missing, row_kind));
-    }
-    if expression.contains("::FIRST") || is_direct_id_lookup(expression) {
+    if is_direct_id_lookup(expression) {
         return Ok((
             ReturnKind::Object,
             MissingBehavior::GraphError,
             root_row_kind(expression),
         ));
-    }
-    if let Some(base) = expression.split("::").next()
-        && (expression.contains("::FromN") || expression.contains("::ToN"))
-    {
-        let (kind, missing, _) = classify_variable(query, base, assignments, visiting)?;
-        return Ok((kind, missing, RowKind::Node));
     }
     if expression.starts_with("AddN<")
         || expression.starts_with("AddE<")
@@ -344,6 +348,35 @@ fn classify_expression(
     ))
 }
 
+// Predicates can contain their own ::ToN/FIRST/UPDATE steps. Only an outer
+// traversal step changes the returned row kind or collection cardinality.
+fn last_top_level_step(expression: &str) -> Option<usize> {
+    let mut depth = 0_u32;
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut last = None;
+    for (index, ch) in expression.char_indices() {
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                quoted = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => quoted = true,
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            ':' if depth == 0 && expression[index..].starts_with("::") => last = Some(index),
+            _ => {}
+        }
+    }
+    last
+}
+
 fn root_row_kind(expression: &str) -> RowKind {
     if expression.starts_with("AddE<")
         || expression.starts_with("E<")
@@ -363,8 +396,9 @@ fn root_row_kind(expression: &str) -> RowKind {
 
 fn is_collection_root(expression: &str) -> bool {
     let trimmed = expression.trim();
-    (trimmed.starts_with("N<") || trimmed.starts_with("E<") || trimmed.starts_with("V<"))
-        && !trimmed.contains('(')
+    // Indexed property lookups are collections too. Direct internal-id
+    // lookups have already been classified as scalar above this branch.
+    trimmed.starts_with("N<") || trimmed.starts_with("E<") || trimmed.starts_with("V<")
 }
 
 fn is_mutation(name: &str) -> bool {

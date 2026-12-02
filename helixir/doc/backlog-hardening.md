@@ -32,6 +32,16 @@ corporate-proxy acceptance and control-plane feature work remain deferred.
 
 ## Historical grooming and verification record
 
+Release preparation found and corrected a separate emulator contract drift
+tracked in #193: the count guard expected 192, collection updates were
+misclassified as objects, and nested `ToN` predicates were mistaken for outer
+projections. The guard remains strict at 193. Golden and HTTP tests now cover
+pair-response arrays, active-controversy node arrays, scalar updates,
+missing-source errors, idempotence and preservation of other directed pairs.
+The corrected native matrix passed all 23 stages; earlier failed/interrupted
+runs remain preserved. A stale local compiler binary was rebuilt from current
+fork source before accepting the separate 193-query generation/Cargo check.
+
 The current objective is to stabilize the existing product. Training-dataset
 export needs a separate research stage after this work; no dataset format or
 generation pipeline is being introduced here. Corporate proxy remediation and

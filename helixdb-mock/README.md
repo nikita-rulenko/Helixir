@@ -12,7 +12,7 @@ crate or written to its logs.
 
 ## Contract
 
-- Build-time parsing validates exactly 192 unique HQL queries. A missing,
+- Build-time parsing validates exactly 193 unique HQL queries. A missing,
   duplicate, stale, or unclassifiable return shape fails the build.
 - The data plane accepts `POST /{query_name}` with a JSON object. An optional
   `x-api-key` header is accepted and ignored.
@@ -20,7 +20,9 @@ crate or written to its logs.
 - Top-level responses are always objects. Literal HQL returns use `{"data":
   ...}`. Node, edge, and vector rows match the generated v2.3.5 handler shape.
 - Missing `FIRST` or direct-ID sources return non-200
-  `GRAPH_ERROR`; collection absence returns `[]`.
+  `GRAPH_ERROR`; collection absence returns `[]`. Collection updates preserve
+  arrays, while scalar updates remain objects. Pair-scoped contradiction
+  resolution updates only stored matching open edges and is idempotent.
 - Unknown routes fail closed with `404 QUERY_NOT_FOUND`. Rust call-site names
   that are absent from the canonical HQL are intentionally not invented.
 
@@ -64,7 +66,7 @@ non-loopback address is rejected. Its endpoints are:
 
 - `GET /metrics` — per-route request/response bytes, latency, cardinality,
   state delta, failures, and current process RSS;
-- `GET /registry` — the generated 191-query manifest and schema hash;
+- `GET /registry` — the generated 193-query manifest and schema hash;
 - `POST /control/reset` — clear bounded state and metrics.
 
 Redacted JSONL tracing is opt-in:

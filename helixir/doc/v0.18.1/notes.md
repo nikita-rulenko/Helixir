@@ -54,6 +54,10 @@ generation provider.
   before restoring writers, and preserves failed data during rollback.
 - Memory tests reject interrupted idle observations and distinguish sample
   gaps or host suspension from a continuously observed idle interval (#191).
+- The bounded emulator tracks all 193 HQL routes, preserves collection UPDATE
+  arrays and scalar objects, and checks directed pair-resolution no-ops and
+  missing-source errors (#193). Nested predicate traversals no longer alter
+  the returned row type; controversy projections remain arrays of nodes.
 
 ## Provider choice and declared validation coverage
 
@@ -70,6 +74,14 @@ abort guards, exact-source/image checks and cold-state restoration remain
 mandatory. This does not claim Cerebras behavior was retested.
 
 ## Validation status
+
+Fresh native candidate checks passed 1431 engine library tests, ten ownership
+regressions, three writer-handoff integrations, selected arena/CLI checks and
+twelve fresh stress processes. The application/client/mock matrix passed
+23 stages, including 415 library, 30 CLI, eleven client and 38 unique emulator
+tests, gateway recovery, strict application/client/mock Clippy and rustdoc.
+The rebuilt maintained CLI compiles all 193 HQL handlers. These are native
+checks; cross-platform packages and fresh live acceptance remain separate.
 
 The November local-production candidate passed isolated MCP/RBAC and semantic
 quality checks using DeepSeek with fallback disabled, plus bounded diagnostic
