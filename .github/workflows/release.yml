@@ -100,7 +100,8 @@ jobs:
             rustflags: -C link-arg=-Wl,-rpath,@loader_path
 
           - target: aarch64-apple-darwin
-            os: macos-latest
+            # Standard ARM runner verified by capacity probe 46914674700.
+            os: xcode-27
             container: null
             artifact: helixir-macos-arm64
             flags: ''
@@ -345,7 +346,7 @@ jobs:
       matrix:
         include:
           - name: Apple Silicon
-            os: macos-15
+            os: xcode-27
           - name: Intel
             os: macos-15-intel
     steps:
