@@ -1,6 +1,6 @@
 # Operations
 
-> _Reflects code as of `v0.18.0`. Last verified: 2026-08-25._
+> _Reflects the `v0.18.1` candidate's maintenance and provider sections, verified 2026-12-02. Other operations sections last verified: 2026-08-25._
 
 This guide covers the native CLI, RBAC administration, configuration, gateway,
 Moirai, Hygieia, the web control plane, and development operations. Installation
@@ -21,6 +21,24 @@ The main native binaries are:
 | `helixir-mcp` | Native stdio MCP server used by agent clients |
 | `helixir-deploy` | Version-pinned schema deployment helper |
 | `helixir-client` | Thin remote-host bootstrapper; MCP gateway connection, onboarding admission, client registration and instruction doctor |
+
+## Maintained backend telemetry policy (unreleased #183)
+
+The maintained HelixDB fork disables the upstream exporter unconditionally.
+Engine metrics hooks are inert: they do not inspect request payloads, read
+reporting credentials, create event queues, or start network workers
+(`helixdb/metrics/src/lib.rs`). The gateway no longer clones request bodies
+for error reporting (`helixdb/helix-db/src/helix_gateway/gateway.rs`).
+The maintained CLI also has no metrics spool/upload worker; legacy `basic`
+and `full` settings load as `off` without rewriting the user's configuration.
+`helix metrics basic` and `helix metrics full` refuse activation, while
+`helix metrics status` explains the policy. This does not disable normal local
+operational logging or Helixir's explicitly configured LLM/embedding calls.
+
+This source policy does not change an already running backend image. Production
+rollout requires separate operator authorization; source tests alone do not
+prove that a deployed server has stopped reporting. Earlier failed export
+attempts establish an attempted connection, not successful disclosure.
 
 ## Daily commands
 
@@ -322,7 +340,7 @@ hold deeper snapshots are reported as requiring a restart.
 | `HELIX_LLM_API_KEY` | — | Remote primary-provider credential |
 | `HELIX_LLM_BASE_URL` | provider default | Custom OpenAI-compatible or Ollama URL |
 | `HELIX_LLM_FALLBACK_CHAIN` | empty | Explicit opt-in generation fallback tiers; the default write path remains Cerebras `gpt-oss-120b` only |
-| `HELIX_DEEPSEEK_API_KEY` | — | DeepSeek fallback credential |
+| `HELIX_DEEPSEEK_API_KEY` | — | Credential for an explicitly configured DeepSeek fallback tier; a DeepSeek primary uses `HELIX_LLM_API_KEY` |
 | `HELIX_EMBEDDING_PROVIDER` | `ollama` | `ollama` or OpenAI-compatible `openai` |
 | `HELIX_EMBEDDING_URL` | `http://localhost:11434` | Embedding endpoint |
 | `HELIX_EMBEDDING_MODEL` | `nomic-embed-text` | Embedding model |
@@ -501,6 +519,14 @@ macOS/Linux hosts. `watchdog.on_alert_cmd` can mirror each bounded alert to a
 human-facing integration; alert kind and summary are passed through dedicated
 environment values.
 
+Unreleased #167: `watch status` inspects the exact launchd label or systemd
+user unit independently of the legacy detached-process PID file. It reports
+managed running, installed/stopped and not-installed states, then detached
+running/stale/absent state separately. An unavailable service manager or
+incomplete response is `UNKNOWN` with a failing exit status, never an assertion
+that the watchdog is stopped. This command is read-only and works without a
+database connection; it does not start, stop or install any service.
+
 ## Admin control plane
 
 ```bash
@@ -565,6 +591,66 @@ If the initial memory read fails, this is a production outage rather than a
 Docker-control-only incident: stop immediately and recover through the managed
 backup procedure above. A successful Docker restart is not release evidence;
 the faithful 85-percent memory gate and full isolated E2E matrix must still pass.
+
+### Backup-first local maintenance tooling (unreleased)
+
+`tools/helixir_maintenance.py` is an operator-only macOS/launchd tool for an
+existing local Docker backend with one `/data` bind. It does not provision a
+second installation, change memory limits, prune Docker resources, or publish
+a release. Unsupported container options fail before an outage instead of
+being silently lost during cloning. Run its model-free fault-injection suite
+with `make test-maintenance` before use.
+
+The command sequence is deliberately staged:
+
+1. `prepare` records an exact Docker daemon/container/image identity, exports
+   the old image, copies the old native directory, and snapshots explicitly
+   named configuration files and launchd plists into a private session folder.
+   It does not stop services. Supply `--container`, `--data-bind`,
+   `--current-link`, `--base-url`, repeated `--service-plist` / `--config-file`,
+   and a fresh absolute `--directory` outside the database bind.
+2. `quiesce` stops the watchdog before writers, captures census and active
+   graph-backed RBAC, then stops the exact database. `backup` refuses live
+   consumers, creates a checksummed cold archive, and verifies a file-level
+   restore. A failed snapshot attempts to restore the original runtime.
+   File-level verification is not proof of an engine reopen: `rehearse` opens
+   the restored copy in an old-image container with `--network none`, queries
+   its own loopback through Debian bash, and compares exact census/RBAC. It
+   publishes no port, makes no model call, and stops the copy afterward. A
+   successful real-engine rehearsal is mandatory before deployment.
+3. `deploy --image sha256:<immutable-id> --native-dir <verified-directory>
+   --receipt <private-acceptance.json>` requires a verified backup and a
+   checksummed acceptance receipt. It retains the original stopped container,
+   creates a replacement with the same bind/ports/limits, atomically switches
+   the native pointer, and checks exact census/RBAC before resuming writers.
+   A failed replacement attempts rollback automatically.
+4. Perform the approved MCP smoke tests before `finish`, which restores the
+   prior loaded services, gateway before watchdog, and the original restart
+   policy. A public release/tag is a separate operation.
+
+Every mutating command after preparation requires `--directory <session>` and
+`--confirm <exact-session-directory-name>`. `status` is read-only. The receipt
+contains `passed: true`, `image_id`, `native_files` SHA-256 entries for
+`helixir`, `helixir-mcp`, and `libonnxruntime.1.23.2.dylib`, and a nonempty
+`evidence` list of private `path` / `sha256` pairs. It is operator-controlled
+handoff evidence, not a substitute for executing the actual acceptance tests.
+
+After an interrupted chat, recovery remains an explicit command:
+
+```bash
+python3 tools/helixir_maintenance.py rollback \
+  --directory /private/operator/maintenance-run \
+  --confirm maintenance-run
+```
+
+Rollback restores the original container identity/image, native pointer,
+snapshotted configuration and cold database. It preserves the failed candidate
+container and data tree instead of deleting them. Writes made after the cold
+snapshot are not in the restored database; keep normal clients quiescent until
+acceptance completes. Session files contain private topology/configuration and
+must remain `0700` directories / `0600` state and config files, outside Git.
+The utility is not a power-loss/host-reboot recovery supervisor; inspect its
+durable journal and use the rollback command after such an interruption.
 
 ## Development operations
 

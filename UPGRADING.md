@@ -13,6 +13,41 @@
 > `HELIX_DATA_DIR` for containers as our compose/install configure). After the
 > upgrade, verify: write a memory, restart the instance, confirm it survived.
 
+## v0.18.0 → v0.18.1 — memory and safety fixes
+
+This patch updates both Helixir and its maintained HelixDB v2.3.5 engine.
+It preserves the stored node/vector/edge declarations and adds one query:
+the bundle now contains **193 queries**. The new pair-scoped contradiction
+resolution route must be deployed with the new server; a binary-only full-host
+upgrade is insufficient.
+
+1. Stop memory writers, the gateway and watchdog before stopping the database.
+2. Preserve the old image, binaries and configuration; create a verified cold
+   backup and rehearse it with the old engine on an isolated copy.
+3. Test the candidate engine/query bundle against a restored copy, including
+   census, permanent RBAC, memory retrieval and a clean restart.
+4. Replace the database image against the existing persistent volume and
+   update the full-host binaries together. Keep the old image and verified
+   backup until acceptance completes.
+5. Before enabling writers, compare census and RBAC with the pre-upgrade
+   baseline. Start one managed gateway and watchdog, then check actual MCP
+   initialization, recall and authenticated write behavior.
+6. Reconnect MCP clients after the gateway restart. An old HTTP session may
+   otherwise return `Session not found` while fresh sessions work normally.
+
+The operator-only local-bind maintenance tool is documented in
+[`helixir/doc/operations.md`](helixir/doc/operations.md#backup-first-local-maintenance-tooling-unreleased).
+It preserves failed candidate data during rollback; restoring the pre-upgrade
+backup also removes writes made after that backup from the active database.
+Review its supported topology before use. Do not silently take over an
+externally managed or remote database.
+
+Agent-only `helixir-client` hosts update their package and reconnect; they do
+not own or replace the database. Existing control-plane installations should
+use the matching package/image, but the control plane is not required on
+CLI-only hosts. Corporate proxy and control-plane feature work is not part of
+this patch.
+
 ## v0.17.1 → v0.18.0 — the maintained substrate
 
 v0.18.0 keeps the physical 22-node/5-vector/30-edge schema but expands the

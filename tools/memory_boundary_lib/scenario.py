@@ -251,4 +251,3 @@ def run_scenario(
         },
     }
     return result, after["State"]["StartedAt"]
-

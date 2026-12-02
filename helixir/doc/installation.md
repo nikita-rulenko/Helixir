@@ -1,6 +1,6 @@
 # Installation
 
-> _Reflects code as of `v0.18.0`. Last verified: 2026-08-25._
+> _Reflects the `v0.18.1` candidate's provider guidance, verified 2026-12-02. Other installation sections last verified: 2026-08-25._
 
 This is the maintained installation reference. The root README intentionally
 keeps only the shortest working path; topology choices, package trust,
@@ -417,6 +417,46 @@ On macOS, the command normally starts with
 - One reasoning LLM path: Cerebras, DeepSeek, Ollama, or another configured
   compatible endpoint.
 - The checked-in maintained HelixDB v2.3.5 fork for source/schema development.
+
+### Choosing a reasoning provider
+
+Use **Cerebras** when low write latency is the priority, or **DeepSeek Flash**
+for cost-conscious ingestion. Choose based on current account availability,
+usage and provider terms, not an assumed equivalence of the models. The shipped
+default remains Cerebras; this release does not silently migrate existing
+installations or enable fallback.
+
+| Setting | Cerebras | DeepSeek Flash |
+|---|---|---|
+| `llm_provider` | `cerebras` | `deepseek` |
+| `llm_model` | `gpt-oss-120b` | `deepseek-flash` |
+| `llm_base_url` | `https://api.cerebras.ai/v1/chat/completions` | `https://api.deepseek.com/chat/completions` |
+| Primary credential | This Cerebras account's private API key | This DeepSeek account's private API key |
+
+The configured primary key is `llm_api_key`; `deepseek_api_key` is a separate
+credential for an explicitly enabled fallback tier, not a replacement for the
+primary key when switching providers. Enter keys through guided onboarding or
+protected local configuration; never put them in committed examples or public
+logs. Keep `llm_fallback_chain` empty unless an intentional fallback budget is
+approved. Onboarding verifies configuration; apply managed-service settings
+through the documented configuration lifecycle.
+
+DeepSeek's official documentation currently recommends `deepseek-flash` and
+describes `deepseek-v4-flash` as a supported legacy alias served by a newer Flash
+version. Preserve the requested model identifier in test reports; do not claim
+that legacy test evidence pins the old underlying model weights. Prices depend
+on caching, input/output token mix and peak/off-peak billing, so this is not a
+promise that every DeepSeek request costs less than Cerebras. Consult the
+[DeepSeek model/pricing documentation](https://api-docs.deepseek.com/quick_start/pricing/)
+and [Cerebras pricing/availability](https://www.cerebras.ai/pricing), verified
+2026-12-02, before choosing a plan. Provider-reported inference speed is not an
+end-to-end Helixir write benchmark.
+
+v0.18.1 release validation uses the declared DeepSeek route with fallback
+disabled. Public memory evidence binds that provider/model to both primary and
+repeat runs. This coverage does not claim Cerebras performance or output
+quality was retested; allocator, isolation, memory guards and exact-source
+requirements are unchanged.
 
 ### HelixDB version pin
 

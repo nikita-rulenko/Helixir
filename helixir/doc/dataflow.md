@@ -1,6 +1,6 @@
 # Dataflow
 
-> _Reflects code as of `v0.18.0`. Last verified: 2026-08-25._
+> _Reflects `v0.18.0` plus unreleased memory-quality hardening. Last verified: 2026-11-05._
 
 This document walks the two pipelines that matter most:
 
@@ -149,11 +149,26 @@ is available to authorize a connection-level notification.
 | `SUPERSEDE` | New memory contradicts older one and is preferred | Store new, mark old as superseded | `SUPERSEDES`, `HAS_HISTORY` |
 | `CONTRADICT` | New memory contradicts existing of same user | Store new alongside old, link | `CONTRADICTS` |
 | `LINK_EXISTING` | New memory is related, not duplicate | No new Memory; relation only | `MEMORY_RELATION` |
-| `NOOP` | Exact duplicate (score ≥ `exact_duplicate_score`, 0.98) | Skip | — |
+| `NOOP` | Byte-identical content, or semantic duplicate confirmed by the decision model | Skip | — |
 | `CROSS_CONTRADICT` | Hive contradiction with another user's memory | Store new + Hive contradiction | `CONTRADICTS` |
 | `DELETE` | Model proposes removal of the same subject | Charter C1 blocks destruction; store the new fact and execute as `SUPERSEDE` | `SUPERSEDES`, `HAS_HISTORY` |
 
 ### Cross-user (Hive) phase
+
+Unreleased #184/#187: embedding similarity selects candidates, never proves
+identity. Non-identical facts above the similarity floor enter the semantic
+decision even when cosine exceeds 0.98; byte-identical retries and novel facts
+remain model-free. This can increase writer cost for paraphrases; batching
+still combines gray-zone decisions. Numeric changes, negation, entities and
+units must not disappear in a cosine-only NOOP.
+
+NLI and residual LLM relation proposals share a writer-side contradiction
+context check before inferred edges are stored. A bounded model call verifies
+same subject, same relevant conditions and mutually exclusive claims. Unknown,
+missing, duplicated or malformed verdicts cannot establish a contradiction;
+other relation types are retained. Structured logs record ids, proposal route
+and acceptance, not private text. Inference remains probabilistic, and these
+checks do not repair previously stored edges or establish corpus-wide accuracy.
 
 After Phase 2, `apply_cross_user_phase`
 (`tooling_manager/add_pipeline/cross_user.rs`) evaluates consensus only inside
@@ -321,6 +336,11 @@ Collective projection then folds equivalent scoped fingerprints and annotates
 holder/controversy information only across owners already visible to the actor.
 None of these projections widens RBAC access or deletes physical history.
 
+Unreleased #185: active controversy uses only `CONTRADICTS.resolved=0` in both
+directions. Full graph/history queries retain resolved edges. Cross-user cache
+hits refresh controversy from the database, because another process may have
+settled the dispute since the ranking was cached.
+
 ### Specialized search variants
 
 All re-use the same `SearchEngine` instance:
@@ -355,6 +375,13 @@ it started. Permanent RBAC also pins the authenticated `actor_id`, and
 every lifecycle operation validates that binding before exposing or mutating
 the scratchpad. A SIGHUP publishes a new generation for future sessions
 without changing an active reasoning graph.
+
+Unreleased #186: recall returns the exact index-to-source mapping alongside
+the legacy count/index arrays. Each entry includes bounded content, source id,
+score, creation date, truncation/weak-evidence flags and search annotations.
+Only explicitly selected recall nodes or recalls attached to selected branch
+roots become evidence; visiting a common ancestor does not select siblings.
+An empty evidence selection no longer falls back to every recalled fact.
 
 ```
  think_start ─► creates session in memory only
