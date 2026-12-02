@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn test_rerank_iterator() {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let data1 = arena.alloc_slice_copy(&[1.0]);
         let data2 = arena.alloc_slice_copy(&[2.0]);
         let items = vec![

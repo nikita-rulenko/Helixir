@@ -7,9 +7,9 @@
 
 use crate::helix_engine::vector_core::vector::HVector;
 use crate::protocol::value::Value;
+use crate::utils::arena::Arena as Bump;
 use crate::utils::items::{Edge, Node};
 use crate::utils::properties::ImmutablePropertiesMap;
-use bumpalo::Bump;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

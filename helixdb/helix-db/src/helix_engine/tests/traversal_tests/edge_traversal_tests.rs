@@ -1,6 +1,6 @@
 use std::{collections::HashSet, sync::Arc};
 
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 use tempfile::TempDir;
 
 use crate::{

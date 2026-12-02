@@ -23,7 +23,7 @@ pub trait HNSW {
         label: &'arena str,
         filter: Option<&'arena [F]>,
         should_trickle: bool,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<bumpalo::collections::Vec<'arena, HVector<'arena>>, VectorError>
     where
         F: Fn(&HVector<'arena>, &RoTxn<'db>) -> bool,
@@ -46,7 +46,7 @@ pub trait HNSW {
         label: &'arena str,
         data: &'arena [f64],
         properties: Option<ImmutablePropertiesMap<'arena>>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<HVector<'arena>, VectorError>
     where
         F: Fn(&HVector<'arena>, &RoTxn<'db>) -> bool,
@@ -59,5 +59,10 @@ pub trait HNSW {
     ///
     /// * `txn` - The transaction to use
     /// * `id` - The id of the vector
-    fn delete(&self, txn: &mut RwTxn, id: u128, arena: &bumpalo::Bump) -> Result<(), VectorError>;
+    fn delete(
+        &self,
+        txn: &mut RwTxn,
+        id: u128,
+        arena: &crate::utils::arena::Arena,
+    ) -> Result<(), VectorError>;
 }

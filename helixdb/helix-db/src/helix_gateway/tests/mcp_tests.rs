@@ -2,8 +2,8 @@
 mod mcp_tests {
     use std::sync::{Arc, Mutex};
 
+    use crate::utils::arena::Arena as Bump;
     use axum::body::Bytes;
-    use bumpalo::Bump;
     use tempfile::TempDir;
 
     use crate::{

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 use heed3::RoTxn;
 use tempfile::TempDir;
 

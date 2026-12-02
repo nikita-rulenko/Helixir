@@ -1,11 +1,11 @@
 //! Restart-safe maintenance for configured LMDB secondary indices.
 
 use super::HelixGraphStorage;
+use crate::utils::arena::Arena as Bump;
 use crate::{
     helix_engine::types::{GraphError, SecondaryIndex},
     utils::items::Node,
 };
-use bumpalo::Bump;
 use heed3::PutFlags;
 
 const STAMP_PREFIX: &[u8] = b"helixir_secondary_index_v1:";

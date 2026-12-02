@@ -128,7 +128,7 @@ pub fn v6_uuid() -> u128 {
 ///
 /// NOTE: This could be optimized further by reusing a slice at a set index within the arena
 #[inline]
-pub fn uuid_str(id: u128, arena: &bumpalo::Bump) -> &str {
+pub fn uuid_str(id: u128, arena: &crate::utils::arena::Arena) -> &str {
     let uuid = uuid::Uuid::from_u128(id);
     let buffer = arena.alloc_slice_fill_default(36);
     uuid.as_hyphenated().encode_lower(buffer)
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn test_uuid_str_basic() {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
 
         let expected_uuid = "1f07ae4b-e354-6660-b5f0-fd3ce8bc4b49";
         let id: u128 = uuid::Uuid::parse_str(expected_uuid).unwrap().as_u128();
@@ -364,7 +364,7 @@ mod tests {
 
     #[test]
     fn test_uuid_str_matches_stringify() {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let id = v6_uuid();
 
         let arena_str = uuid_str(id, &arena);
@@ -376,7 +376,7 @@ mod tests {
 
     #[test]
     fn test_uuid_str_multiple_allocations() {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
 
         let id1 = v6_uuid();
         let id2 = v6_uuid();
@@ -408,7 +408,7 @@ mod tests {
 
     #[test]
     fn test_uuid_str_zero_id() {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let id: u128 = 0;
 
         let uuid_string = uuid_str(id, &arena);
@@ -419,7 +419,7 @@ mod tests {
 
     #[test]
     fn test_uuid_str_max_id() {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let id: u128 = u128::MAX;
 
         let uuid_string = uuid_str(id, &arena);
@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn test_uuid_str_format_validation() {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let id = v6_uuid();
 
         let uuid_string = uuid_str(id, &arena);
@@ -455,7 +455,7 @@ mod tests {
 
     #[test]
     fn test_uuid_str_roundtrip() {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let original_id = v6_uuid();
 
         let uuid_string = uuid_str(original_id, &arena);
@@ -467,7 +467,7 @@ mod tests {
     #[test]
     fn test_uuid_str_arena_lifetime() {
         // Test that the string lives as long as the arena
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let id = v6_uuid();
 
         let uuid_string = uuid_str(id, &arena);
@@ -485,7 +485,7 @@ mod tests {
 
     #[test]
     fn test_uuid_str_lowercase() {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let id = v6_uuid();
 
         let uuid_string = uuid_str(id, &arena);
@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn test_uuid_str_matches_str_buf() {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let id = v6_uuid();
 
         let arena_str = uuid_str(id, &arena);
@@ -512,7 +512,7 @@ mod tests {
     #[test]
     fn test_uuid_str_performance() {
         // Test that uuid_str is efficient when using arena allocation
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let start = std::time::Instant::now();
 
         for _ in 0..10_000 {
@@ -533,7 +533,7 @@ mod tests {
     #[test]
     fn test_uuid_str_memory_efficiency() {
         // Test that multiple uuid_str calls in the same arena are memory efficient
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
 
         let mut strings = Vec::new();
         for _ in 0..1000 {

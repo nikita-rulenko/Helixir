@@ -1,28 +1,20 @@
-use chrono::{Local, NaiveDate};
+//! Non-exporting telemetry compatibility for the maintained Helix CLI.
+
 use dirs::home_dir;
-use eyre::{OptionExt, Result, eyre};
-use flume::{Receiver, Sender, unbounded};
+use eyre::{OptionExt, Result};
 use helix_metrics::events::{
     CompileEvent, DeployCloudEvent, DeployLocalEvent, EventData, EventType, RawEvent,
     RedeployLocalEvent, TestEvent,
 };
-use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use std::{
-    fs::{self, File, OpenOptions},
-    io::{BufWriter, Write},
-    path::PathBuf,
-};
-use tokio::task::JoinHandle;
-
-const METRICS_URL: &str = "https://logs.helix-db.com/v2";
+use std::{fs, path::PathBuf};
 
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MetricsLevel {
     Full,
-    #[default]
     Basic,
+    #[default]
     Off,
 }
 
@@ -68,90 +60,35 @@ impl MetricsConfig {
     }
 }
 
-pub struct MetricsSender {
-    tx: Sender<MetricsMessage>,
-    handle: JoinHandle<()>,
-}
-
-#[derive(Debug)]
-enum MetricsMessage {
-    Event(RawEvent<EventData>),
-    Shutdown,
-}
+/// Compatibility sender with no channel, worker, log spool or network client.
+pub struct MetricsSender;
 
 impl MetricsSender {
     pub fn new() -> Result<Self> {
-        let (tx, rx) = unbounded();
-        let handle = tokio::spawn(async move {
-            if let Err(e) = metrics_task(rx).await {
-                eprintln!("Metrics task error: {e}");
-            }
-        });
-
-        Ok(Self { tx, handle })
+        Ok(Self)
     }
 
-    pub fn send_event(&self, event: RawEvent<EventData>) {
-        let _ = self.tx.send(MetricsMessage::Event(event));
-    }
+    pub fn send_event(&self, _event: RawEvent<EventData>) {}
 
     pub async fn shutdown(self) -> Result<()> {
-        let _ = self.tx.send(MetricsMessage::Shutdown);
-        self.handle
-            .await
-            .map_err(|e| eyre!("Metrics task join error: {e}"))?;
         Ok(())
     }
 }
 
-async fn metrics_task(rx: Receiver<MetricsMessage>) -> Result<()> {
-    let mut log_writer = None;
-
-    let config = load_metrics_config().unwrap_or_default();
-
-    if config.level != MetricsLevel::Off {
-        let _ = upload_previous_logs().await;
-
-        let metrics_dir = get_metrics_dir()?;
-        let today = Local::now().format("%Y-%m-%d").to_string();
-        let log_file_path = metrics_dir.join(format!("{today}.json"));
-
-        log_writer = create_log_writer(&log_file_path).ok();
-    }
-
-    while let Ok(message) = rx.recv_async().await {
-        match message {
-            MetricsMessage::Event(event) => {
-                let Some(writer) = log_writer.as_mut() else {
-                    continue;
-                };
-
-                if let Err(e) = write_event_to_log(writer, &event) {
-                    eprintln!("Failed to write metrics event: {e}");
-                }
-            }
-            MetricsMessage::Shutdown => {
-                break;
-            }
-        }
-    }
-
-    if let Some(mut writer) = log_writer {
-        let _ = writer.flush();
-    }
-
-    Ok(())
-}
-
 pub(crate) fn load_metrics_config() -> Result<MetricsConfig> {
     let config_path = get_metrics_config_path()?;
+    load_metrics_config_at(&config_path)
+}
 
+fn load_metrics_config_at(config_path: &std::path::Path) -> Result<MetricsConfig> {
     if !config_path.exists() {
         return Ok(MetricsConfig::default());
     }
 
-    let content: &'static str = fs::read_to_string(&config_path)?.leak();
-    let config = toml::from_str(content)?;
+    let content: &'static str = fs::read_to_string(config_path)?.leak();
+    let mut config: MetricsConfig = toml::from_str(content)?;
+    // Preserve authentication metadata, never a legacy exporter opt-in.
+    config.level = MetricsLevel::Off;
     Ok(config)
 }
 
@@ -173,81 +110,13 @@ pub(crate) fn get_metrics_config_path() -> Result<PathBuf> {
     Ok(helix_dir.join("metrics.toml"))
 }
 
-fn get_metrics_dir() -> Result<PathBuf> {
-    let helix_dir = if let Ok(home) = std::env::var("HELIX_HOME") {
-        PathBuf::from(home)
-    } else {
-        let home = home_dir().ok_or_eyre("Cannot find home directory")?;
-        home.join(".helix")
-    };
-    let metrics_dir = helix_dir.join("metrics");
-    fs::create_dir_all(&metrics_dir)?;
-    Ok(metrics_dir)
-}
-
-fn create_log_writer(path: &PathBuf) -> Result<BufWriter<File>> {
-    let file = OpenOptions::new().create(true).append(true).open(path)?;
-    Ok(BufWriter::new(file))
-}
-
-fn write_event_to_log<W: Write>(writer: &mut W, event: &RawEvent<EventData>) -> Result<()> {
-    let json = serde_json::to_string(event)?;
-    writeln!(writer, "{json}")?;
-    writer.flush()?;
-    Ok(())
-}
-
-async fn upload_previous_logs() -> Result<()> {
-    let metrics_dir = get_metrics_dir()?;
-    let client = Client::new();
-    let today = Local::now().date_naive();
-
-    let entries = fs::read_dir(&metrics_dir)?;
-
-    for entry in entries {
-        let entry = entry?;
-        let path = entry.path();
-
-        if let Some(file_name) = path.file_name().and_then(|n| n.to_str())
-            && let Some(date_str) = file_name.strip_suffix(".json")
-            && let Ok(file_date) = NaiveDate::parse_from_str(date_str, "%Y-%m-%d")
-            && file_date < today
-            && upload_log_file(&client, &path).await.is_ok()
-        {
-            let _ = fs::remove_file(&path);
-        }
-    }
-
-    Ok(())
-}
-
-async fn upload_log_file(client: &Client, path: &PathBuf) -> Result<()> {
-    let content = fs::read_to_string(path)?;
-
-    if content.trim().is_empty() {
-        return Ok(());
-    }
-
-    let response = client
-        .post(METRICS_URL) // TODO: change to actual logs endpoint
-        .header("Content-Type", "application/x-ndjson")
-        .body(content)
-        .send()
-        .await?;
-
-    if !response.status().is_success() {
-        return Err(eyre!(
-            "Failed to upload log file: HTTP {}",
-            response.status()
-        ));
-    }
-
-    Ok(())
-}
-
 // Helper functions for creating and sending events
 impl MetricsSender {
     pub fn send_cli_install_event_if_first_time(&self) {
+        if !*helix_metrics::METRICS_ENABLED {
+            return;
+        }
+
         let mut config = load_metrics_config().unwrap_or_default();
 
         if !config.install_event_sent {
@@ -276,6 +145,10 @@ impl MetricsSender {
         success: bool,
         error_messages: Option<String>,
     ) {
+        if !*helix_metrics::METRICS_ENABLED {
+            return;
+        }
+
         let event = RawEvent {
             os: get_os_string(),
             event_type: EventType::Compile,
@@ -303,6 +176,10 @@ impl MetricsSender {
         success: bool,
         error_messages: Option<String>,
     ) {
+        if !*helix_metrics::METRICS_ENABLED {
+            return;
+        }
+
         let event = RawEvent {
             os: get_os_string(),
             event_type: EventType::DeployLocal,
@@ -330,6 +207,10 @@ impl MetricsSender {
         success: bool,
         error_messages: Option<String>,
     ) {
+        if !*helix_metrics::METRICS_ENABLED {
+            return;
+        }
+
         let event = RawEvent {
             os: get_os_string(),
             event_type: EventType::RedeployLocal,
@@ -357,6 +238,10 @@ impl MetricsSender {
         success: bool,
         error_messages: Option<String>,
     ) {
+        if !*helix_metrics::METRICS_ENABLED {
+            return;
+        }
+
         let event = RawEvent {
             os: get_os_string(),
             event_type: EventType::DeployCloud,
@@ -385,6 +270,10 @@ impl MetricsSender {
         success: bool,
         error_messages: Option<String>,
     ) {
+        if !*helix_metrics::METRICS_ENABLED {
+            return;
+        }
+
         let event = RawEvent {
             os: get_os_string(),
             event_type: EventType::Test,
@@ -421,4 +310,63 @@ fn get_current_timestamp() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs()
+}
+
+#[cfg(test)]
+mod privacy_tests {
+    use super::*;
+
+    #[test]
+    fn default_config_is_off() {
+        assert_eq!(MetricsConfig::default().level, MetricsLevel::Off);
+    }
+
+    #[test]
+    fn legacy_enabled_files_cannot_reactivate_reporting_and_are_not_rewritten() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("metrics.toml");
+        for level in ["basic", "full", "off"] {
+            let raw =
+                format!("level = \"{level}\"\nlast_updated = 0\ninstall_event_sent = false\n");
+            std::fs::write(&path, &raw).unwrap();
+            assert_eq!(
+                load_metrics_config_at(&path).unwrap().level,
+                MetricsLevel::Off
+            );
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), raw);
+        }
+        std::fs::write(&path, "not valid TOML").unwrap();
+        assert!(load_metrics_config_at(&path).is_err());
+        assert_eq!(
+            load_metrics_config_at(&directory.path().join("missing.toml"))
+                .unwrap()
+                .level,
+            MetricsLevel::Off
+        );
+    }
+
+    #[test]
+    fn sender_does_not_require_an_async_runtime() {
+        let sender = MetricsSender::new().unwrap();
+        sender.send_event(RawEvent {
+            os: "test",
+            event_type: EventType::QueryError,
+            event_data: EventData::QueryError(helix_metrics::events::QueryErrorEvent {
+                cluster_id: None,
+                query_name: "synthetic".into(),
+                input_json: Some("SYNTHETIC_PRIVATE_CANARY".into()),
+                output_json: None,
+                time_taken_usec: 0,
+            }),
+            user_id: None,
+            email: None,
+            timestamp: 0,
+        });
+        sender.send_cli_install_event_if_first_time();
+    }
+
+    #[tokio::test]
+    async fn shutdown_is_immediate_without_an_exporter() {
+        MetricsSender::new().unwrap().shutdown().await.unwrap();
+    }
 }

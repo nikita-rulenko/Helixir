@@ -444,7 +444,7 @@ pub fn write_headers() -> String {
 
 
 
-use bumpalo::Bump;
+use helix_db::utils::arena::Arena as Bump;
 use heed3::RoTxn;
 use helix_macros::{handler, tool_call, mcp_handler, migration};
 use helix_db::{

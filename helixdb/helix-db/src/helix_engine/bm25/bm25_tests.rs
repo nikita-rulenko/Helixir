@@ -15,7 +15,7 @@ mod tests {
         utils::properties::ImmutablePropertiesMap,
     };
 
-    use bumpalo::Bump;
+    use crate::utils::arena::Arena as Bump;
     use heed3::{Env, EnvOpenOptions, RoTxn};
     use rand::Rng;
     use std::collections::HashMap;

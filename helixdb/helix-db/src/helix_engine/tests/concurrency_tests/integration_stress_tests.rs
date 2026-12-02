@@ -1,4 +1,4 @@
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 use serial_test::serial;
 use std::sync::atomic::{AtomicUsize, Ordering};
 /// Integration Stress Tests for HelixDB

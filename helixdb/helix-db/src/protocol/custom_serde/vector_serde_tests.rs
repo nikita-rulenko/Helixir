@@ -17,7 +17,7 @@ mod vector_serialization_tests {
     use crate::helix_engine::vector_core::vector_without_data::VectorWithoutData;
     use crate::protocol::value::Value;
 
-    use bumpalo::Bump;
+    use crate::utils::arena::Arena as Bump;
 
     // ========================================================================
     // BASIC ROUNDTRIP TESTS

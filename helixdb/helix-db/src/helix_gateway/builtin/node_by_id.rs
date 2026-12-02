@@ -55,7 +55,7 @@ pub async fn node_details_handler(
 pub fn node_details_inner(input: HandlerInput) -> Result<protocol::Response, GraphError> {
     let db = Arc::clone(&input.graph.storage);
     let txn = db.graph_env.read_txn().map_err(GraphError::from)?;
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
 
     let node_id_str = if !input.request.body.is_empty() {
         match sonic_rs::from_slice::<sonic_rs::Value>(&input.request.body) {
@@ -163,7 +163,7 @@ mod tests {
 
         let (engine, _temp_dir) = setup_test_engine();
         let mut txn = engine.storage.graph_env.write_txn().unwrap();
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
 
         let props = [("name", Value::String("Alice".to_string()))];
         let props_map = ImmutablePropertiesMap::new(
@@ -287,7 +287,7 @@ mod tests {
 
         let (engine, _temp_dir) = setup_test_engine();
         let mut txn = engine.storage.graph_env.write_txn().unwrap();
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
 
         let props = [
             ("name", Value::String("Alice".to_string())),

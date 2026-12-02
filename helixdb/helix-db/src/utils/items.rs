@@ -86,7 +86,7 @@ impl<'arena> Node<'arena> {
     pub fn from_bincode_bytes<'txn>(
         id: u128,
         bytes: &'txn [u8],
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> bincode::Result<Self> {
         // Use fixint encoding to match bincode::serialize() behavior (8-byte lengths)
         // Allow trailing bytes since we manually control Option reading
@@ -222,7 +222,7 @@ impl<'arena> Edge<'arena> {
     pub fn from_bincode_bytes<'txn>(
         id: u128,
         bytes: &'txn [u8],
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> bincode::Result<Self> {
         // Use fixint encoding to match bincode::serialize() behavior (8-byte lengths)
         bincode::DefaultOptions::new()
@@ -283,7 +283,7 @@ impl PartialOrd for Edge<'_> {
 mod tests {
     use std::collections::HashMap;
 
-    use bumpalo::Bump;
+    use crate::utils::arena::Arena as Bump;
 
     use super::*;
     use crate::protocol::value::Value as PropsValue;

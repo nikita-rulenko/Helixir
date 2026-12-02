@@ -17,7 +17,7 @@ pub struct EFromType<'arena, 'txn, 's>
 where
     'arena: 'txn,
 {
-    pub arena: &'arena bumpalo::Bump,
+    pub arena: &'arena crate::utils::arena::Arena,
     pub iter: heed3::RoIter<'txn, U128<BE>, heed3::types::LazyDecode<Bytes>>,
     pub label: &'s [u8],
 }

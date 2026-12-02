@@ -13,7 +13,7 @@ use crate::helix_engine::{
     },
 };
 
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 use rand::Rng;
 use tempfile::TempDir;
 fn setup_test_db() -> (TempDir, Arc<HelixGraphStorage>) {

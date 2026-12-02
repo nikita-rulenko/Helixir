@@ -9,10 +9,8 @@ use crate::{
     utils::properties::ImmutablePropertiesMap,
 };
 
-use bumpalo::{
-    Bump,
-    collections::{String as BString, Vec as BVec},
-};
+use crate::utils::arena::Arena as Bump;
+use bumpalo::collections::{String as BString, Vec as BVec};
 use heed3::{Database, DatabaseFlags, Env, RoTxn, RwTxn, byteorder::BE, types::*};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

@@ -26,7 +26,7 @@ pub trait IntersectAdapter<'db, 'arena, 'txn>: Iterator {
             TraversalValue<'arena>,
             &'db HelixGraphStorage,
             &'txn RoTxn<'db>,
-            &'arena bumpalo::Bump,
+            &'arena crate::utils::arena::Arena,
         ) -> Result<Vec<TraversalValue<'arena>>, GraphError>;
 }
 
@@ -47,7 +47,7 @@ impl<'db, 'arena, 'txn, I: Iterator<Item = Result<TraversalValue<'arena>, GraphE
             TraversalValue<'arena>,
             &'db HelixGraphStorage,
             &'txn RoTxn<'db>,
-            &'arena bumpalo::Bump,
+            &'arena crate::utils::arena::Arena,
         ) -> Result<Vec<TraversalValue<'arena>>, GraphError>,
     {
         let storage = self.storage;

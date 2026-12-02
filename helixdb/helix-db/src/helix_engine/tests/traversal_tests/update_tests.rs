@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 use tempfile::TempDir;
 
 use super::test_utils::props_option;

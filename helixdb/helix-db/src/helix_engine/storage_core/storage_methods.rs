@@ -16,7 +16,7 @@ pub trait StorageMethods {
         &self,
         txn: &RoTxn,
         id: &u128,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<Node<'arena>, GraphError>;
 
     /// Gets a edge object for a given edge id
@@ -24,7 +24,7 @@ pub trait StorageMethods {
         &self,
         txn: &RoTxn,
         id: &u128,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<Edge<'arena>, GraphError>;
 
     /// Removes the following from the storage engine:

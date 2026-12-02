@@ -590,6 +590,7 @@ async fn process_test_directory(
         "helix-macros",
         "helix-cli",
         "metrics",
+        "vendor",
     ];
 
     for crate_name in crates_to_copy {

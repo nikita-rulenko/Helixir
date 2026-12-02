@@ -123,7 +123,7 @@ impl VectorCore {
         &self,
         txn: &'txn RoTxn<'db>,
         label: &'arena str,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<HVector<'arena>, VectorError> {
         let ep_id = self.vectors_db.get(txn, ENTRY_POINT_KEY)?;
         if let Some(ep_id) = ep_id {
@@ -170,7 +170,7 @@ impl VectorCore {
         id: u128,
         level: usize,
         filter: Option<&[F]>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<bumpalo::collections::Vec<'arena, HVector<'arena>>, VectorError>
     where
         F: Fn(&HVector<'arena>, &RoTxn<'db>) -> bool,
@@ -265,7 +265,7 @@ impl VectorCore {
         level: usize,
         should_extend: bool,
         filter: Option<&[F]>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<BinaryHeap<'arena, HVector<'arena>>, VectorError>
     where
         F: Fn(&HVector<'arena>, &RoTxn<'db>) -> bool,
@@ -318,7 +318,7 @@ impl VectorCore {
         ef: usize,
         level: usize,
         filter: Option<&[F]>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<BinaryHeap<'arena, HVector<'arena>>, VectorError>
     where
         F: Fn(&HVector<'arena>, &RoTxn<'db>) -> bool,
@@ -389,7 +389,7 @@ impl VectorCore {
         &self,
         txn: &'txn RoTxn<'db>,
         id: u128,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<Option<VectorWithoutData<'arena>>, VectorError> {
         let vector: Option<VectorWithoutData<'arena>> =
             match self.vector_properties_db.get(txn, &id)? {
@@ -411,7 +411,7 @@ impl VectorCore {
         &self,
         txn: &RoTxn,
         id: u128,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<HVector<'arena>, VectorError> {
         let vector_data_bytes = self
             .vectors_db
@@ -433,7 +433,7 @@ impl VectorCore {
         txn: &'txn RoTxn<'db>,
         id: u128,
         label: &'arena str,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<HVector<'arena>, VectorError> {
         let vector_data_bytes = self
             .vectors_db
@@ -447,7 +447,7 @@ impl VectorCore {
         &self,
         txn: &'txn RoTxn<'db>,
         level: Option<usize>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<bumpalo::collections::Vec<'arena, HVector<'arena>>, VectorError> {
         let mut vectors = bumpalo::collections::Vec::new_in(arena);
 
@@ -498,7 +498,7 @@ impl HNSW for VectorCore {
         label: &'arena str,
         filter: Option<&'arena [F]>,
         should_trickle: bool,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<bumpalo::collections::Vec<'arena, HVector<'arena>>, VectorError>
     where
         F: Fn(&HVector<'arena>, &RoTxn<'db>) -> bool,
@@ -506,7 +506,7 @@ impl HNSW for VectorCore {
         'arena: 'txn,
     {
         let query = HVector::from_slice(label, 0, query);
-        // let temp_arena = bumpalo::Bump::new();
+        // let temp_arena = crate::utils::arena::Arena::new();
 
         let mut entry_point = self.get_entry_point(txn, label, arena)?;
 
@@ -565,7 +565,7 @@ impl HNSW for VectorCore {
         label: &'arena str,
         data: &'arena [f64],
         properties: Option<ImmutablePropertiesMap<'arena>>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<HVector<'arena>, VectorError>
     where
         F: Fn(&HVector<'arena>, &RoTxn<'db>) -> bool,
@@ -640,7 +640,12 @@ impl HNSW for VectorCore {
         Ok(query)
     }
 
-    fn delete(&self, txn: &mut RwTxn, id: u128, arena: &bumpalo::Bump) -> Result<(), VectorError> {
+    fn delete(
+        &self,
+        txn: &mut RwTxn,
+        id: u128,
+        arena: &crate::utils::arena::Arena,
+    ) -> Result<(), VectorError> {
         match self.get_vector_properties(txn, id, arena)? {
             Some(mut properties) => {
                 debug_println!("properties: {properties:?}");

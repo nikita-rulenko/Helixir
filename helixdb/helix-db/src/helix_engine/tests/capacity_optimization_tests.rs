@@ -5,7 +5,7 @@
 //! 2. Improve performance (benchmarks)
 //! 3. Reduce memory allocations (allocation counting)
 
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 use std::sync::Arc;
 use tempfile::TempDir;
 

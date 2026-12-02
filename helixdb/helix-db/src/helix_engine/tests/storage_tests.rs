@@ -476,11 +476,11 @@ fn test_out_edge_key_preserves_node_id_byte_order() {
 // ============================================================================
 
 use crate::helix_engine::storage_core::storage_methods::StorageMethods;
+use crate::utils::arena::Arena as Bump;
 use crate::utils::{
     items::{Edge, Node},
     label_hash::hash_label,
 };
-use bumpalo::Bump;
 
 fn create_test_node<'a>(arena: &'a Bump, id: u128, label: &str) -> Node<'a> {
     Node {

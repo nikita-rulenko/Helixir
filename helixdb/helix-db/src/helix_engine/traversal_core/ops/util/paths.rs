@@ -101,7 +101,7 @@ pub struct ShortestPathIterator<
     F: Fn(&Edge<'arena>, &Node<'arena>, &Node<'arena>) -> Result<f64, GraphError>,
     H: Fn(&Node<'arena>) -> Result<f64, GraphError>,
 {
-    pub arena: &'arena bumpalo::Bump,
+    pub arena: &'arena crate::utils::arena::Arena,
     pub iter: I,
     path_type: PathType,
     edge_label: Option<&'arena str>,
@@ -216,7 +216,7 @@ where
         parent: &HashMap<u128, (u128, u128)>,
         start_id: &u128,
         end_id: &u128,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<TraversalValue<'arena>, GraphError> {
         let mut nodes = Vec::with_capacity(parent.len());
         let mut edges = Vec::with_capacity(parent.len().saturating_sub(1));

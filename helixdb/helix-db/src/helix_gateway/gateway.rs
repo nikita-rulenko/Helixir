@@ -1,6 +1,5 @@
 use std::collections::HashSet;
 use std::sync::atomic::{self, AtomicUsize};
-use std::time::Instant;
 use std::{collections::HashMap, sync::Arc};
 
 use axum::body::{Body, Bytes};
@@ -225,69 +224,21 @@ async fn post_handler(
     State(state): State<Arc<AppState>>,
     req: protocol::request::Request,
 ) -> axum::http::Response<Body> {
-    let start_time = Instant::now();
     #[cfg(feature = "api-key")]
     {
         use crate::helix_gateway::key_verification::verify_key;
-        if let Err(e) = verify_key(req.api_key.as_ref().unwrap()) {
-            info!(?e, "Invalid API key");
-            helix_metrics::log_event(
-                helix_metrics::events::EventType::InvalidApiKey,
-                helix_metrics::events::InvalidApiKeyEvent {
-                    cluster_id: state.cluster_id.clone(),
-                    time_taken_usec: start_time.elapsed().as_micros() as u32,
-                },
-            );
-            return e.into_response();
+        if let Err(error) = verify_key(req.api_key.as_ref().unwrap()) {
+            info!(?error, "Invalid API key");
+            return error.into_response();
         }
     }
-    let input_body = if *helix_metrics::METRICS_ENABLED {
-        Some(req.body.clone())
-    } else {
-        None
-    };
+    // The maintained fork never collects query bodies for external reports.
     let query_name = req.name.clone();
-    let res = state.worker_pool.process(req).await;
-
-    match res {
-        Ok(r) => {
-            #[cfg(any(feature = "dev-instance", feature = "production"))]
-            {
-                let resp_str = String::from_utf8_lossy(&r.body);
-                info!(query = %query_name, response = %resp_str, "Response");
-            }
-            if !*helix_metrics::METRICS_ENABLED {
-                return r.into_response();
-            }
-            helix_metrics::log_event(
-                helix_metrics::events::EventType::QuerySuccess,
-                helix_metrics::events::QuerySuccessEvent {
-                    cluster_id: state.cluster_id.clone(),
-                    query_name,
-                    time_taken_usec: start_time.elapsed().as_micros() as u32,
-                },
-            );
-            r.into_response()
-        }
-        Err(e) => {
-            info!(query = %query_name, error = ?e, "Error response");
-            if !*helix_metrics::METRICS_ENABLED {
-                return e.into_response();
-            }
-            helix_metrics::log_event(
-                helix_metrics::events::EventType::QueryError,
-                helix_metrics::events::QueryErrorEvent {
-                    cluster_id: state.cluster_id.clone(),
-                    query_name,
-                    input_json: input_body
-                        .as_ref()
-                        .and_then(|body| std::str::from_utf8(body.as_ref()).ok())
-                        .map(str::to_owned),
-                    output_json: sonic_rs::to_string(&e).ok(),
-                    time_taken_usec: start_time.elapsed().as_micros() as u32,
-                },
-            );
-            e.into_response()
+    match state.worker_pool.process(req).await {
+        Ok(response) => response.into_response(),
+        Err(error) => {
+            info!(query = %query_name, error = ?error, "Error response");
+            error.into_response()
         }
     }
 }

@@ -1,4 +1,4 @@
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 use serial_test::serial;
 /// Concurrent access tests for Traversal Operations
 ///

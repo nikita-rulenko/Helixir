@@ -97,7 +97,7 @@ fn rebuild_bm25_batch(
     bm25: &HBM25Config,
     batch: &[(u128, Vec<u8>)],
 ) -> Result<(), GraphError> {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let mut txn = storage.graph_env.write_txn()?;
 
     for (id, value) in batch {
@@ -163,7 +163,7 @@ pub(crate) fn convert_all_vectors(
 ) -> Result<(), GraphError> {
     const BATCH_SIZE: usize = 1024;
 
-    let key_arena = bumpalo::Bump::new();
+    let key_arena = crate::utils::arena::Arena::new();
     let batch_bounds = {
         let mut keys = vec![];
 
@@ -198,7 +198,7 @@ pub(crate) fn convert_all_vectors(
     };
 
     for bounds in batch_bounds {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
 
         let mut txn = storage.graph_env.write_txn()?;
         let mut cursor = storage.vectors.vectors_db.range_mut(&mut txn, &bounds)?;
@@ -228,7 +228,7 @@ pub(crate) fn convert_all_vectors(
 pub(crate) fn convert_vector_endianness<'arena>(
     bytes: &[u8],
     source_endianness: VectorEndianness,
-    arena: &'arena bumpalo::Bump,
+    arena: &'arena crate::utils::arena::Arena,
 ) -> Result<&'arena [u8], GraphError> {
     use std::{alloc, mem, ptr, slice};
 
@@ -317,7 +317,7 @@ pub(crate) fn convert_all_vector_properties(
     };
 
     for bounds in batch_bounds {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
 
         let mut txn = storage.graph_env.write_txn()?;
         let mut cursor = storage
@@ -343,7 +343,7 @@ pub(crate) fn convert_all_vector_properties(
 
 pub(crate) fn convert_old_vector_properties_to_new_format(
     property_bytes: &[u8],
-    arena: &bumpalo::Bump,
+    arena: &crate::utils::arena::Arena,
 ) -> Result<Vec<u8>, GraphError> {
     let mut old_properties: HashMap<String, Value> = bincode::DefaultOptions::new()
         .with_fixint_encoding()
@@ -425,7 +425,7 @@ fn verify_vectors_and_repair(storage: &HelixGraphStorage) -> Result<(), GraphErr
         for batch in vectors_to_repair.chunks(REPAIR_BATCH_SIZE) {
             let mut txn = storage.graph_env.write_txn()?;
 
-            let key_arena = bumpalo::Bump::new();
+            let key_arena = crate::utils::arena::Arena::new();
 
             for &(id, source_level) in batch {
                 // Read vector data from source level

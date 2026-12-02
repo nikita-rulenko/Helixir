@@ -8,6 +8,12 @@ members = [
     "metrics",
 ]
 resolver = "2"
+exclude = ["vendor/lmdb-master3-sys"]
+
+# Keep the reusable writer transaction protected through its entire cleanup.
+# The vendored 0.2.5 source preserves the ABI and on-disk format (Helixir #189).
+[patch.crates-io]
+lmdb-master3-sys = { path = "vendor/lmdb-master3-sys" }
 
 [profile.release]
 opt-level = 2

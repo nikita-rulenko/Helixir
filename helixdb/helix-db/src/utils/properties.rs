@@ -19,7 +19,8 @@ use crate::protocol::value::Value;
 ///     - Had to hash for every get and insert.
 ///
 /// Now:
-///     - All required space is allocated in the arena upfront
+///     - Key metadata is allocated in the arena upfront
+///     - Values are owned by the request arena and dropped on reset/destruction
 ///     - Key lengths are stored packed for SIMD length check on get.
 ///     - Small n means O(n) is faster than O(1)
 #[derive(Clone, Copy)]
@@ -35,7 +36,7 @@ impl<'arena> ImmutablePropertiesMap<'arena> {
     pub fn new(
         len: usize,
         items: impl Iterator<Item = (&'arena str, Value)>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Self {
         let Ok(map) = Self::new_from_try(len, items.map(Ok::<_, Infallible>), arena);
         map
@@ -43,7 +44,7 @@ impl<'arena> ImmutablePropertiesMap<'arena> {
 
     pub fn from_bincode_bytes<'txn>(
         bytes: &'txn [u8],
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> bincode::Result<Self> {
         bincode::options()
             .with_fixint_encoding()
@@ -54,7 +55,7 @@ impl<'arena> ImmutablePropertiesMap<'arena> {
     pub fn new_from_try<Error>(
         len: usize,
         items: impl Iterator<Item = Result<(&'arena str, Value), Error>>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<Self, Error> {
         if len == 0 {
             return Ok(Self {
@@ -70,13 +71,11 @@ impl<'arena> ImmutablePropertiesMap<'arena> {
                 .expect("LayoutError for key_length_layout: arithmetic overflow or total size exceeds isize::MAX");
         let key_datas_layout = alloc::Layout::array::<*const u8>(len)
                 .expect("LayoutError for key_datas_layout: arithmetic overflow or total size exceeds isize::MAX");
-        let values_layout = alloc::Layout::array::<Value>(len).expect(
-            "LayoutError for values_layout: arithmetic overflow or total size exceeds isize::MAX",
-        );
-
         let key_lengths: ptr::NonNull<usize> = arena.alloc_layout(key_length_layout).cast();
         let key_datas: ptr::NonNull<*const u8> = arena.alloc_layout(key_datas_layout).cast();
-        let values: ptr::NonNull<Value> = arena.alloc_layout(values_layout).cast();
+        // Keep normal ownership until iteration and length validation succeed.
+        // Errors and panics must drop partially constructed heap-backed values.
+        let mut values = Vec::with_capacity(len);
 
         let mut index = 0;
         for entry in items {
@@ -92,8 +91,8 @@ impl<'arena> ImmutablePropertiesMap<'arena> {
 
                 key_lengths.add(index).write(key_length);
                 key_datas.add(index).write(key_data);
-                values.add(index).write(value);
             }
+            values.push(value);
 
             // SAFETY: Used for out of bounds check
             index += 1;
@@ -112,7 +111,7 @@ impl<'arena> ImmutablePropertiesMap<'arena> {
             len,
             key_lengths: key_lengths.as_ptr(),
             key_datas: key_datas.as_ptr(),
-            values: values.as_ptr(),
+            values: arena.alloc_property_values(values).as_ptr(),
             _phantom: marker::PhantomData,
         })
     }
@@ -176,7 +175,7 @@ impl<'arena> Serialize for ImmutablePropertiesMap<'arena> {
 }
 
 pub struct ImmutablePropertiesMapDeSeed<'arena> {
-    pub arena: &'arena bumpalo::Bump,
+    pub arena: &'arena crate::utils::arena::Arena,
 }
 
 impl<'de, 'arena> serde::de::DeserializeSeed<'de> for ImmutablePropertiesMapDeSeed<'arena> {
@@ -187,7 +186,7 @@ impl<'de, 'arena> serde::de::DeserializeSeed<'de> for ImmutablePropertiesMapDeSe
         D: serde::de::Deserializer<'de>,
     {
         struct ImmutablePropertiesMapVisitor<'arena> {
-            arena: &'arena bumpalo::Bump,
+            arena: &'arena crate::utils::arena::Arena,
         }
 
         impl<'de, 'arena> serde::de::Visitor<'de> for ImmutablePropertiesMapVisitor<'arena> {

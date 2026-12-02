@@ -1,7 +1,7 @@
 use crate::helix_engine::vector_core::vector_distance::{MAX_DISTANCE, MIN_DISTANCE, ORTHOGONAL};
 
 use crate::helix_engine::vector_core::vector::HVector;
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 
 fn alloc_vector<'a>(arena: &'a Bump, data: &[f64]) -> HVector<'a> {
     let slice = arena.alloc_slice_copy(data);

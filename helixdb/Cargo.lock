@@ -2260,8 +2260,6 @@ checksum = "4ee93343901ab17bd981295f2cf0026d4ad018c7c31ba84549a4ddbb47a45104"
 [[package]]
 name = "lmdb-master3-sys"
 version = "0.2.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4e744ace4c7d8002c577b8985438f467b21950f263015420112e053685fcfd8f"
 dependencies = [
  "cc",
  "doxygen-rs",

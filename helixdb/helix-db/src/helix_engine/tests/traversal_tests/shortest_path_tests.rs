@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 use tempfile::TempDir;
 
 use super::test_utils::props_option;
@@ -472,12 +472,12 @@ fn test_dijkstra_multi_context_weight() {
 
 #[test]
 fn test_default_weight_fn_unit() {
+    use crate::utils::arena::Arena as Bump;
     use crate::{
         protocol::value::Value,
         utils::items::{Edge, Node},
         utils::properties::ImmutablePropertiesMap,
     };
-    use bumpalo::Bump;
 
     let arena = Bump::new();
 

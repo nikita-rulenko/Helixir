@@ -19,8 +19,8 @@ use tempfile::TempDir;
 use crate::helix_engine::storage_core::HelixGraphStorage;
 use crate::helix_engine::storage_core::version_info::VersionInfo;
 use crate::helix_engine::traversal_core::config::Config;
+use crate::utils::arena::Arena as Bump;
 use crate::utils::items::{Edge, Node};
-use bumpalo::Bump;
 use uuid::Uuid;
 
 /// Setup storage for concurrent testing

@@ -15,7 +15,7 @@ where
     'arena: 'txn,
 {
     pub storage: &'db HelixGraphStorage,
-    pub arena: &'arena bumpalo::Bump,
+    pub arena: &'arena crate::utils::arena::Arena,
     pub txn: &'txn RoTxn<'db>,
     pub iter: Once<Result<TraversalValue<'arena>, GraphError>>,
     pub id: u128,

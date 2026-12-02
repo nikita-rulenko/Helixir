@@ -243,7 +243,7 @@ impl HelixGraphStorage {
         let mut edges = Vec::new();
 
         // Create temporary arena for node deserialization
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
 
         top_nodes
             .iter()
