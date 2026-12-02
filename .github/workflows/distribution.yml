@@ -7,6 +7,11 @@ on:
         description: Existing Helixir release tag to distribute
         required: true
         type: string
+      channel:
+        description: Distribution channel to publish
+        required: false
+        default: all
+        type: string
     secrets:
       HOMEBREW_TAP_DEPLOY_KEY:
         required: true
@@ -18,6 +23,12 @@ on:
         description: Existing Helixir release tag to distribute
         required: true
         type: string
+      channel:
+        description: Distribution channel to publish
+        required: false
+        default: all
+        type: choice
+        options: [all, homebrew, apt]
 
 env:
   GH_TOKEN: ${{ github.token }}
@@ -38,6 +49,7 @@ jobs:
 
   homebrew:
     name: Publish Homebrew formula
+    if: inputs.channel != 'apt'
     runs-on: xcode-27
     needs: validate
     steps:
@@ -73,6 +85,8 @@ jobs:
           mkdir -p "$tap_dir/Formula"
           cp homebrew-tap/Formula/helixir.rb "$tap_dir/Formula/helixir.rb"
           cp homebrew-tap/Formula/helixir-client.rb "$tap_dir/Formula/helixir-client.rb"
+          brew trust --formula nikita-rulenko/tap/helixir
+          brew trust --formula nikita-rulenko/tap/helixir-client
           brew audit --formula --strict nikita-rulenko/tap/helixir
           brew audit --formula --strict nikita-rulenko/tap/helixir-client
 
@@ -127,6 +141,7 @@ jobs:
 
   debian:
     name: Build Debian packages
+    if: inputs.channel != 'homebrew'
     runs-on: ubuntu-latest
     needs: validate
     permissions:
