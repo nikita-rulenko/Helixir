@@ -69,14 +69,11 @@ jobs:
             container: ubuntu:22.04
             artifact: helixir-linux-x86_64
             # Full features again (#80): NLI links against Microsoft's
-            # official ONNX Runtime release (fetched below, sha-pinned) via
+            # official ONNX Runtime NuGet package (SHA-pinned) via
             # ORT_LIB_LOCATION — cdn.pyke.io is out of the critical path and
             # blackholed during the build to prove it. The tarball ships
             # libonnxruntime.so.* next to the binaries (rpath $ORIGIN).
             flags: ''
-            ort_url: https://github.com/microsoft/onnxruntime/releases/download/v1.24.2/onnxruntime-linux-x64-1.24.2.tgz
-            ort_sha: 43725474ba5663642e17684717946693850e2005efbd724ac72da278fead25e6
-            ort_dir: onnxruntime-linux-x64-1.24.2
             rustflags: -C link-arg=-Wl,-rpath,$ORIGIN
 
           - target: aarch64-unknown-linux-gnu
@@ -86,9 +83,6 @@ jobs:
             # Native ARM runner + Microsoft's pinned ARM64 runtime: every
             # release artifact includes the mandatory NLI capability.
             flags: ''
-            ort_url: https://github.com/microsoft/onnxruntime/releases/download/v1.24.2/onnxruntime-linux-aarch64-1.24.2.tgz
-            ort_sha: 6715b3d19965a2a6981e78ed4ba24f17a8c30d2d26420dbed10aac7ceca0085e
-            ort_dir: onnxruntime-linux-aarch64-1.24.2
             rustflags: -C link-arg=-Wl,-rpath,$ORIGIN
 
           - target: x86_64-apple-darwin
@@ -96,9 +90,6 @@ jobs:
             container: null
             artifact: helixir-macos-x86_64
             flags: ''
-            ort_url: https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-osx-universal2-1.23.2.tgz
-            ort_sha: 49ae8e3a66ccb18d98ad3fe7f5906b6d7887df8a5edd40f49eb2b14e20885809
-            ort_dir: onnxruntime-osx-universal2-1.23.2
             rustflags: -C link-arg=-Wl,-rpath,@loader_path
 
           - target: aarch64-apple-darwin
@@ -106,9 +97,6 @@ jobs:
             container: null
             artifact: helixir-macos-arm64
             flags: ''
-            ort_url: https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-osx-universal2-1.23.2.tgz
-            ort_sha: 49ae8e3a66ccb18d98ad3fe7f5906b6d7887df8a5edd40f49eb2b14e20885809
-            ort_dir: onnxruntime-osx-universal2-1.23.2
             rustflags: -C link-arg=-Wl,-rpath,@loader_path
 
           - target: x86_64-pc-windows-msvc
@@ -119,9 +107,6 @@ jobs:
             # Full features again (#80): same MS-release linking as the
             # linux-x86_64 entry; onnxruntime.dll ships next to the exe.
             flags: ''
-            ort_url: https://github.com/microsoft/onnxruntime/releases/download/v1.24.2/onnxruntime-win-x64-1.24.2.zip
-            ort_sha: 8e3e9c826375352e29cb2614fe44f3d7a4b0ff7b8028ad7a456af9d949a7e8b0
-            ort_dir: onnxruntime-win-x64-1.24.2
 
     steps:
       - name: Install Linux build baseline dependencies
@@ -159,25 +144,19 @@ jobs:
           key: ${{ matrix.target }}
 
       - name: Fetch ONNX Runtime (NLI link target, #80)
-        if: matrix.ort_url
         shell: bash
         run: |
-          curl -fsSL --retry 5 --retry-delay 5 -o ort-archive "${{ matrix.ort_url }}"
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            echo "${{ matrix.ort_sha }}  ort-archive" | shasum -a 256 -c -
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            python tools/fetch_onnxruntime.py --target "${{ matrix.target }}" --output "$(pwd -W)/ort-runtime"
           else
-            echo "${{ matrix.ort_sha }}  ort-archive" | sha256sum -c -
+            python3 tools/fetch_onnxruntime.py --target "${{ matrix.target }}" --output "$PWD/ort-runtime"
           fi
-          case "${{ matrix.ort_url }}" in
-            *.tgz) tar xzf ort-archive ;;
-            *.zip) python -m zipfile -e ort-archive . ;;
-          esac
           # MSVC's link.exe cannot use git-bash POSIX paths — hand it a
           # Windows-style one (pwd -W). Linux keeps plain $PWD.
           if [ "$RUNNER_OS" = "Windows" ]; then
-            echo "ORT_LIB_LOCATION=$(pwd -W)/${{ matrix.ort_dir }}/lib" >> "$GITHUB_ENV"
+            echo "ORT_LIB_LOCATION=$(pwd -W)/ort-runtime/lib" >> "$GITHUB_ENV"
           else
-            echo "ORT_LIB_LOCATION=$PWD/${{ matrix.ort_dir }}/lib" >> "$GITHUB_ENV"
+            echo "ORT_LIB_LOCATION=$PWD/ort-runtime/lib" >> "$GITHUB_ENV"
           fi
           echo "ORT_PREFER_DYNAMIC_LINK=1" >> "$GITHUB_ENV"
 
@@ -185,10 +164,10 @@ jobs:
       # CDN unreachable. Blackhole it so a regression fails loudly here, not
       # during the next outage.
       - name: Blackhole cdn.pyke.io (Linux)
-        if: matrix.ort_url && runner.os == 'Linux'
+        if: runner.os == 'Linux'
         run: echo "127.0.0.1 cdn.pyke.io" >> /etc/hosts
       - name: Blackhole cdn.pyke.io (Windows)
-        if: matrix.ort_url && runner.os == 'Windows'
+        if: runner.os == 'Windows'
         shell: pwsh
         run: Add-Content -Path C:\Windows\System32\drivers\etc\hosts -Value "127.0.0.1 cdn.pyke.io"
 
@@ -224,6 +203,9 @@ jobs:
             cp -a "$ORT_LIB_LOCATION"/libonnxruntime*.so* dist/ 2>/dev/null || true
             cp -a "$ORT_LIB_LOCATION"/libonnxruntime*.dylib dist/ 2>/dev/null || true
             cp "$ORT_LIB_LOCATION"/onnxruntime.dll dist/ 2>/dev/null || true
+            cp "$ORT_LIB_LOCATION"/onnxruntime_providers_shared.dll dist/ 2>/dev/null || true
+            cp -R "$(dirname "$ORT_LIB_LOCATION")/licenses" dist/
+            cp "$(dirname "$ORT_LIB_LOCATION")/provenance.json" dist/onnxruntime-provenance.json
           fi
           tar -C dist -czvf ${{ matrix.artifact }}.tar.gz .
           client_artifact=${{ matrix.artifact }}

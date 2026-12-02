@@ -2,6 +2,14 @@
 
 > _Reflects the `v0.18.1` candidate's provider guidance, verified 2026-12-02. Other installation sections last verified: 2026-08-25._
 
+The v0.18.1 build fetches pinned native ONNX Runtime libraries from Microsoft's
+official `Microsoft.ML.OnnxRuntime` NuGet distribution. Server archives include
+the required library, its license/notices and `onnxruntime-provenance.json`;
+agent-only client archives do not acquire a local inference runtime. Versions
+remain 1.23.2 on macOS and 1.24.2 on Linux/Windows. The download helper validates
+the package checksum before staging a target; package inference and ABI checks
+remain part of release acceptance.
+
 This is the maintained installation reference. The root README intentionally
 keeps only the shortest working path; topology choices, package trust,
 headless operation, and lifecycle guarantees live here.

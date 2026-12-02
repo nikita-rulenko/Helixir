@@ -59,6 +59,16 @@ generation provider.
   missing-source errors (#193). Nested predicate traversals no longer alter
   the returned row type; controversy projections remain arrays of nodes.
 
+## Reproducible native packages
+
+The build now obtains ONNX Runtime from Microsoft's official NuGet packages
+because its GitHub repository and release downloads returned 404 during
+candidate validation (#196). Fixed package checksums retain macOS 1.23.2 and
+Linux/Windows 1.24.2; each target receives its native library, required loader
+names, licenses and a provenance manifest. NLI inference and Linux ABI gates
+remain required. Strict compilation also follows current stable Rust without
+adding lint suppressions (#195).
+
 ## Provider choice and declared validation coverage
 
 The README and installation guide now distinguish a latency-oriented Cerebras
