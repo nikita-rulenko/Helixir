@@ -184,10 +184,12 @@ If a recall in the conversation's language is thin, retry the query in
 English — older memories may be stored in English regardless of source
 language.
 
-Explicit connectives in add_memory guarantee typed edges: "because" →
+Explicit connectives in add_memory identify intended typed edges: "because" →
 BECAUSE, "is part of" → PART_OF, "is a kind of" → IS_A (EN and RU). State
 causes and structure explicitly — that is what later answers "why" without
-an LLM call.
+an LLM call. Include independently meaningful facts about both endpoints.
+A connective alone does not guarantee an inter-memory edge: two details
+about one subject do not establish a separate category or whole.
 
 Write for the ontology too — all 8 types: "I prefer X" → preference,
 "I can X" → skill, "my goal is X" → goal, "I think X" → opinion, "X is

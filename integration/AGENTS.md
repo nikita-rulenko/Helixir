@@ -143,10 +143,12 @@ facts, not trivia.
   conversation was not (extraction historically normalized). If a recall in
   the conversation's language comes back thin, retry the same query in
   English before concluding anything.
-- **Write for the graph**: explicit connectives build guaranteed typed edges —
+- **Write for the graph**: explicit connectives identify intended typed edges —
   "X because Y" → BECAUSE, "X is part of Y" → PART_OF, "X is a kind of Y" →
   IS_A (English and Russian both work). Prefer stating causes and structure
-  explicitly over implying them: the graph cannot see inside an atom.
+  explicitly over implying them, and include independently meaningful facts
+  about both endpoints. A connective alone cannot guarantee an inter-memory
+  edge when extraction provides only details about the same subject.
 - **Write for the ontology**: typed memories are findable memories — don't
   flatten everything into fact-speak. All 8 types: "I prefer X" → preference,
   "I can X" → skill, "my goal is X" → goal, "I think X" → opinion, "X is

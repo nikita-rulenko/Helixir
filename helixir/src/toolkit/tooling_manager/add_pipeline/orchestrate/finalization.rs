@@ -116,9 +116,9 @@ impl ToolingManager {
         }
 
         // #66: structural-connective backstop — "X is part of Y" / "X is a
-        // kind of Y" states the edge in plain words, so it must exist
-        // regardless of the model's mood. Fires whenever the connective is
-        // present and two atoms align; add_relation's duplicate guard makes
+        // kind of Y" can ground an edge between independent endpoint facts.
+        // Two details about X alone cannot supply Y's endpoint. Fires only
+        // when both endpoints align unambiguously; the duplicate guard makes
         // it a no-op when the LLM already built the edge.
         if stored_memory_ids.len() >= 2
             && let Some(message) = raw_message
@@ -131,7 +131,7 @@ impl ToolingManager {
                 .iter()
                 .map(|i| memories_to_store[*i].text.as_str())
                 .collect();
-            if let Some((f, t)) = super::super::connective_backstop::pick_cause_effect(
+            if let Some((f, t)) = super::super::connective_backstop::pick_structural_pair(
                 &atom_texts,
                 &from_text,
                 &to_text,

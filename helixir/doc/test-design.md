@@ -326,6 +326,11 @@ user state. Release Linux binaries use an Ubuntu 22.04 build container and a
 symbol-version gate so the native archive and derived packages keep a Debian
 12/Ubuntu LTS-compatible glibc baseline; release validation clean-installs both
 architectures on both supported distribution families before publication.
+The v0.18.1 candidate also tests the official NuGet ONNX fetcher with twelve
+offline cases: fixed versions/checksums, all five native layouts, loader aliases,
+licenses, bounded HTTPS downloads, unsafe archive/output rejection and failure
+cleanup. These fixtures protect staging; real model inference and ABI gates
+still validate the compiled packages.
 The same fixture builds `helixir-client` independently for `amd64` and `arm64`,
 compares deterministic package hashes, installs it from the signed APT index,
 and asserts that the thin package contains its binary plus canonical

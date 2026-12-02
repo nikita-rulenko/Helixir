@@ -223,11 +223,16 @@ visibility; it never crosses into an unauthorized group.
 | `both` | bidirectional | Full reasoning context |
 | `deep` | multi-hop | Deep logical inference |
 
-### Writing for the graph — explicit wording builds guaranteed edges:
-When you store a memory, explicit connectives are honored DETERMINISTICALLY:
-- "X because Y" / "X потому что Y" → a BECAUSE edge is guaranteed.
-- "X is part of Y" / "X является частью Y" → a PART_OF edge is guaranteed.
-- "X is a kind of Y" / "X это разновидность Y" → an IS_A edge is guaranteed.
+### Writing for the graph — explicit wording supplies relation evidence:
+When you store a memory, name the intended relationship explicitly:
+- "X because Y" / "X потому что Y" → BECAUSE.
+- "X is part of Y" / "X является частью Y" → PART_OF.
+- "X is a kind of Y" / "X это разновидность Y" → IS_A.
+Include independently meaningful facts about both endpoints. A connective
+alone does not guarantee an inter-memory edge: classification plus another
+detail about X does not create a separate fact about category Y. Structural
+fallback requires distinct, unambiguous endpoint facts and skips unsupported
+or ambiguous matches.
 Prefer stating causes and structure explicitly over implying them — the graph
 cannot see inside an atom, and a typed edge is what later answers "why" and
 "what is this made of" without an LLM call.

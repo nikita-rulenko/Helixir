@@ -28,6 +28,10 @@ generation provider.
 - Inferred contradictions require the same subject and applicable conditions,
   rather than a shared topic or different measurements from different projects
   (#184). Unavailable or malformed adjudication does not invent a dispute.
+- Structural fallback links require independent, unambiguous endpoint facts
+  (#197). A classification plus another detail about the same subject cannot
+  manufacture a category endpoint. Matching stays within the structural
+  statement; agent instructions describe this evidence requirement.
 - Resolved disputes no longer appear as active `controversy`; historical edges
   remain accessible (#185).
 - `think_recall` adds `recalled_facts`, mapping thought indices to bounded
@@ -90,6 +94,8 @@ regressions, three writer-handoff integrations, selected arena/CLI checks and
 twelve fresh stress processes. The application/client/mock matrix passed
 23 stages, including 415 library, 30 CLI, eleven client and 38 unique emulator
 tests, gateway recovery, strict application/client/mock Clippy and rustdoc.
+The structural follow-up passes 419 library and 30 CLI tests, including the
+observed missing-endpoint case and explicit positive/ambiguous alternatives.
 The rebuilt maintained CLI compiles all 193 HQL handlers. These are native
 checks; cross-platform packages and fresh live acceptance remain separate.
 

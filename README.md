@@ -135,7 +135,8 @@ quality comparison. DeepSeek is not guaranteed to be cheaper for every token
 mix or billing period: compare current [Cerebras](https://www.cerebras.ai/pricing)
 and [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) terms. Release
 evidence states which provider/model was actually tested; one provider's pass
-does not certify another's behavior. Searches make no generative-LLM calls.
+does not certify another's behavior. Default `algo_opt` searches make no
+generative-LLM calls.
 
 ### Remote agent host
 

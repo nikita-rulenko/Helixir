@@ -1,12 +1,21 @@
 # Dataflow
 
-> _Reflects `v0.18.0` plus unreleased memory-quality hardening. Last verified: 2026-11-05._
+> _Reflects `v0.18.0` plus unreleased memory-quality hardening. Last verified: 2026-12-02._
 
 This document walks the two pipelines that matter most:
 
 1. `add_memory` — ingestion (extract → embed → dedup → store → enrich)
 2. `search_memory` — retrieval (vector + BM25 + graph + scoring)
 3. FastThink commit — the third pipeline (ephemeral → persisted)
+
+Structural fallback links require independent endpoint facts. The explicit
+statement is bounded to its sentence, then each endpoint must match a distinct,
+unambiguous atom using its discriminating tokens. A classification and an index
+detail about the same subject do not establish a separate category fact; the
+fallback skips that unsupported link. The extraction relation path remains
+available for valid model-produced links. See
+`add_pipeline/connective_backstop.rs::pick_structural_pair` and
+`add_pipeline/orchestrate/finalization.rs` (#197).
 
 Every step is annotated with `file:line` so the diagram and the code remain
 welded together.
