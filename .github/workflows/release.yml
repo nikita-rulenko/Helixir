@@ -100,7 +100,7 @@ jobs:
             rustflags: -C link-arg=-Wl,-rpath,@loader_path
 
           - target: aarch64-apple-darwin
-            os: macos-15
+            os: macos-latest
             container: null
             artifact: helixir-macos-arm64
             flags: ''
