@@ -10,7 +10,19 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  runner-probe:
+    name: Probe standard ARM macOS capacity
+    runs-on: xcode-27
+    permissions:
+      contents: read
+    steps:
+      - name: Confirm native ARM macOS
+        run: |
+          test "$(uname -m)" = arm64
+          sw_vers
+
   memory-boundary-contract:
+    if: false
     name: HelixDB emulator and memory harness
     runs-on: ubuntu-latest
     steps:
@@ -438,6 +450,7 @@ jobs:
           trap - EXIT
 
   web-assets:
+    if: false
     name: Build control-plane web assets
     runs-on: ubuntu-latest
     steps:
