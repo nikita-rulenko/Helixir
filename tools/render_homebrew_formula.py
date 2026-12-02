@@ -100,8 +100,7 @@ def render(
         return f'''class HelixirClient < Formula
   desc "Thin remote-agent client for an existing Helixir MCP gateway"
   homepage "https://github.com/{repository}"
-{version_line.rstrip()}
-  license "MIT"
+{version_line}  license "MIT"
 
 {platform_sources}
 
@@ -139,8 +138,7 @@ end
     return f'''class Helixir < Formula
   desc "Graph-based persistent memory and reasoning layer for LLM agents"
   homepage "https://github.com/{repository}"
-{version_line.rstrip()}
-  license "MIT"
+{version_line}  license "MIT"
 
 {platform_sources}
 
