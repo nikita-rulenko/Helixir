@@ -1,0 +1,46 @@
+name: Promote published Docker release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release whose existing Docker manifests become latest
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  promote:
+    name: Promote existing published images without rebuilding
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OWNER: ${{ github.repository_owner }}
+      REPOSITORY: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Require an existing published stable release
+        shell: bash
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh release view "$RELEASE_TAG" --repo "$REPOSITORY" \
+            --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote the validated immutable version manifests
+        shell: bash
+        run: |
+          for image in helixir helixir-control-plane helixir-helixdb; do
+            docker buildx imagetools create \
+              --tag "ghcr.io/$OWNER/$image:latest" \
+              "ghcr.io/$OWNER/$image:$RELEASE_TAG"
+          done
