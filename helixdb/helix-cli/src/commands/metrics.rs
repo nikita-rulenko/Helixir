@@ -12,7 +12,7 @@ pub async fn run(action: MetricsAction) -> Result<()> {
         MetricsAction::Full | MetricsAction::Basic => {
             eyre::bail!(
                 "External telemetry is disabled in the maintained Helixir build; legacy settings cannot enable it"
-            )
+            );
         }
         MetricsAction::Off => {
             let mut config = load_metrics_config().unwrap_or_default();
