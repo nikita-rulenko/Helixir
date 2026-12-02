@@ -1,6 +1,6 @@
-# v0.18.1 candidate snapshot
+# v0.18.1 release snapshot
 
-> Unreleased preparation snapshot, 2026-12-02. Not a completed release verdict.
+> Prepared 2026-12-02. Publication status is recorded by the tagged Release workflow.
 
 ## Candidate surface
 
@@ -13,7 +13,7 @@
 - Default generation route unchanged; test/bookkeeping budget remains
   DeepSeek-only with fallback disabled
 
-## Release checklist
+## Completed source qualification
 
 - [x] Inventory existing changes on an isolated release branch; preserve them.
 - [x] Align server/client/web manifest and lockfile package versions.
@@ -36,20 +36,31 @@
   193 HQL handlers using owned arenas. Collection/scalar UPDATE serialization
   is checked against the generated code.
 - [x] Full applicable isolated E2E: 63/63; optimized MCP: 2/2.
-- [ ] Package/service release acceptance.
 - [x] Operator selected DeepSeek-only validation; schema-2 evidence now
   requires explicit matching provider/model coverage in primary and repeat.
   Diagnostics are not silently relabelled, and memory/identity guards remain.
 - [x] Owner decision recorded: long memory primary/repeat and idle observation
   checks are waived for this tag. No fresh memory-pass aggregate is claimed;
   see `memory-check-waiver.json`. Extended #177 verification remains open.
-- [ ] Secret/private-artifact review and clean reviewed commits.
+- [x] Secret/private-artifact review and clean reviewed commits; release PR #194
+  is merged into `main`.
 - [x] Candidate branch CI, including native macOS/Ubuntu, frontend/browser,
   strict Clippy, documentation, MSRV and package contracts, passes.
   The #197 successor ed5be18 also passes all ten CI jobs.
-- [ ] Green non-publishing release-validation workflow.
-- [ ] Immutable tag, release assets, backend descriptor/source archive and
-  package-channel publication verified.
+
+## Package and publication record
+
+The tagged [Release workflow](../../../.github/workflows/release.yml) validates
+all five native targets, Homebrew lifecycle on both Mac architectures, APT
+client/RBAC behavior and the Linux systemd gateway before publishing. The same
+run binds server archives to the maintained backend image/source and publishes
+package channels. Its completed status and artifacts are the authoritative
+publication record; this source snapshot precedes that run.
+
+Earlier non-publishing qualification attempts retained their failed status:
+GitHub could not allocate hosted Mac runners, while allocated native jobs
+completed successfully. These infrastructure failures are not relabelled as
+successful full package acceptance. Native architecture assertions are retained.
 
 ## Existing evidence and limitations
 

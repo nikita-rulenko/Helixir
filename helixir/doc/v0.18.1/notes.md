@@ -1,7 +1,7 @@
 # v0.18.1 — Memory and Safety Fixes
 
-Unreleased candidate. Prepared 2026-12-02; publication and final release gates
-are pending. This file must not be presented as a completed release verdict.
+Patch release prepared 2026-12-02. Extended memory acceptance was explicitly
+waived by the repository owner; the limitation is recorded below.
 
 This patch stabilizes the maintained database, memory relationships, FastThink
 evidence selection and MCP recovery. It also adds backup-first local operator
@@ -89,7 +89,7 @@ Cerebras behavior was not retested.
 **Memory acceptance was not run.** The repository owner explicitly waived the
 fresh primary/repeat and long idle observations for v0.18.1 to proceed with
 publication after the other checks. The source-bound
-[`memory-check-waiver.json`](memory-check-waiver.json) records that decision
+[`memory-check-waiver.json`](https://github.com/nikita-rulenko/Helixir/blob/v0.18.1/helixir/doc/v0.18.1/memory-check-waiver.json) records that decision
 and the completed functional report digests; it is not a memory-pass report.
 The strict evidence verifier and resource protections remain available for
 actual memory runs. This release does not certify long-term heap retention.
@@ -105,21 +105,24 @@ The structural follow-up passes 419 library and 30 CLI tests, including the
 observed missing-endpoint case and explicit positive/ambiguous alternatives.
 The rebuilt maintained CLI compiles all 193 HQL handlers. All 63 fresh isolated
 live executions (61 unique tests), both optimized MCP cases and all ten branch
-CI jobs pass. Package/service release validation remains a separate gate.
+CI jobs pass. The tagged [Release workflow](https://github.com/nikita-rulenko/Helixir/blob/v0.18.1/.github/workflows/release.yml)
+validates native archives, Homebrew/APT installation and gateway lifecycle
+before it creates the GitHub release. Its completed run records package and
+publication acceptance; pre-publication attempts are not reported as passes.
 
 The November local-production candidate passed isolated MCP/RBAC and semantic
 quality checks using DeepSeek with fallback disabled, plus bounded diagnostic
 read-pressure and idle measurements. Those results are not a fresh public
 release or a Cerebras-model performance/quality verdict. Current candidate
-proof and outstanding release gates are tracked in
-[`state-snapshot.md`](state-snapshot.md).
+proof and declared limitations are tracked in
+[`state-snapshot.md`](https://github.com/nikita-rulenko/Helixir/blob/v0.18.1/helixir/doc/v0.18.1/state-snapshot.md).
 
 ## Upgrade and scope
 
 Full hosts must update the maintained engine, **193-query** bundle and server
 together after a verified backup and restore rehearsal. The physical
 22-node/five-vector/30-edge declarations remain unchanged. See
-[`UPGRADING.md`](../../../UPGRADING.md#v0180--v0181--memory-and-safety-fixes).
+[`UPGRADING.md`](https://github.com/nikita-rulenko/Helixir/blob/v0.18.1/UPGRADING.md#v0180--v0181--memory-and-safety-fixes).
 
 After restarting the gateway, reconnect MCP clients so they establish a fresh
 HTTP session and load the shipped tool descriptions, prompts and skill.
