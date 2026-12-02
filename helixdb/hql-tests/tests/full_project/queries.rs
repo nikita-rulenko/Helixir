@@ -5,7 +5,7 @@
 //     None
 // }
 
-use bumpalo::Bump;
+use helix_db::utils::arena::Arena as Bump;
 use chrono::{DateTime, Utc};
 use heed3::RoTxn;
 use helix_db::{

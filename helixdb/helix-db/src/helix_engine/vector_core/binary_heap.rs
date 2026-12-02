@@ -3,19 +3,22 @@ use core::ptr;
 use core::slice;
 use std::iter::FusedIterator;
 pub struct BinaryHeap<'arena, T> {
-    pub arena: &'arena bumpalo::Bump,
+    pub arena: &'arena crate::utils::arena::Arena,
     data: bumpalo::collections::Vec<'arena, T>,
 }
 
 impl<'arena, T: Ord> BinaryHeap<'arena, T> {
-    pub fn new(arena: &'arena bumpalo::Bump) -> BinaryHeap<'arena, T> {
+    pub fn new(arena: &'arena crate::utils::arena::Arena) -> BinaryHeap<'arena, T> {
         BinaryHeap {
             arena,
             data: bumpalo::collections::Vec::with_capacity_in(0, arena),
         }
     }
 
-    pub fn with_capacity(arena: &'arena bumpalo::Bump, capacity: usize) -> BinaryHeap<'arena, T> {
+    pub fn with_capacity(
+        arena: &'arena crate::utils::arena::Arena,
+        capacity: usize,
+    ) -> BinaryHeap<'arena, T> {
         BinaryHeap {
             arena,
             data: bumpalo::collections::Vec::with_capacity_in(capacity, arena),
@@ -48,7 +51,7 @@ impl<'arena, T: Ord> BinaryHeap<'arena, T> {
     }
 
     pub fn from(
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
         data: bumpalo::collections::Vec<'arena, T>,
     ) -> BinaryHeap<'arena, T> {
         BinaryHeap { arena, data }

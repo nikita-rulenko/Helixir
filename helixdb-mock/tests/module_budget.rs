@@ -5,7 +5,7 @@ fn every_rust_module_stays_within_budget() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut modules = Vec::new();
     collect_rust_modules(&root, &mut modules);
-    assert!(!modules.is_empty());
+    assert_ne!(modules, Vec::<PathBuf>::new());
 
     let oversized: Vec<_> = modules
         .into_iter()

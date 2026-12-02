@@ -5,8 +5,8 @@
 
 #[cfg(test)]
 mod tests {
-    use bumpalo::Bump;
     use heed3::RoTxn;
+    use helix_db::utils::arena::Arena as Bump;
     use helix_db::{
         helix_engine::{
             bm25::bm25::{BM25, HBM25Config},
@@ -92,7 +92,7 @@ mod tests {
         let temp_dir = &TempDir::new().unwrap();
         let storage = setup_test_db(&temp_dir);
         let mut txn = storage.graph_env.write_txn().unwrap();
-        let arena_setup = bumpalo::Bump::new();
+        let arena_setup = helix_db::utils::arena::Arena::new();
 
         let hub_node = G::new_mut(&storage, &arena_setup, &mut txn)
             .add_n(arena_setup.alloc_str("hub"), None, None)
@@ -128,7 +128,7 @@ mod tests {
 
         for _ in 0..20 {
             let rtxn = storage.graph_env.read_txn().unwrap();
-            let arena = bumpalo::Bump::new();
+            let arena = helix_db::utils::arena::Arena::new();
             let mut connected_node_ids = HashSet::new();
             let mut connected_nodes = Vec::new();
 
@@ -160,7 +160,7 @@ mod tests {
         let mut times_arena_no_capacity = Vec::new();
         for _ in 0..100 {
             let rtxn = storage.graph_env.read_txn().unwrap();
-            let arena = bumpalo::Bump::new();
+            let arena = helix_db::utils::arena::Arena::new();
 
             let start = Instant::now();
 
@@ -196,7 +196,7 @@ mod tests {
         // arena with capacity
         for _ in 0..20 {
             let rtxn = storage.graph_env.read_txn().unwrap();
-            let arena = bumpalo::Bump::new();
+            let arena = helix_db::utils::arena::Arena::new();
             let mut connected_node_ids = HashSet::with_capacity(32);
             let mut connected_nodes = Vec::with_capacity(32);
 
@@ -228,7 +228,7 @@ mod tests {
         let mut times_arena_with_capacity = Vec::new();
         for _ in 0..100 {
             let rtxn = storage.graph_env.read_txn().unwrap();
-            let arena = bumpalo::Bump::new();
+            let arena = helix_db::utils::arena::Arena::new();
 
             let start = Instant::now();
 
@@ -298,7 +298,7 @@ mod tests {
         let temp_dir = &TempDir::new().unwrap();
         let storage = setup_test_db(&temp_dir);
         let mut txn = storage.graph_env.write_txn().unwrap();
-        let arena = bumpalo::Bump::new();
+        let arena = helix_db::utils::arena::Arena::new();
 
         // Insert only 100 nodes
         println!("\nInserting 100 person nodes...");
@@ -318,7 +318,7 @@ mod tests {
         let mut times_no_capacity = Vec::new();
         for _ in 0..50 {
             let rtxn = storage.graph_env.read_txn().unwrap();
-            let arena = bumpalo::Bump::new();
+            let arena = helix_db::utils::arena::Arena::new();
             let start = Instant::now();
 
             let mut nodes = Vec::new();
@@ -337,7 +337,7 @@ mod tests {
         let mut times_with_capacity = Vec::new();
         for _ in 0..50 {
             let rtxn = storage.graph_env.read_txn().unwrap();
-            let arena = bumpalo::Bump::new();
+            let arena = helix_db::utils::arena::Arena::new();
             let start = Instant::now();
 
             let limit = 10_000_000;

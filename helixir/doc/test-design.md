@@ -1,6 +1,6 @@
 # Test design
 
-> _Reflects code as of `v0.18.0`. Last verified: 2026-08-25._
+> _Reflects `v0.18.0` plus unreleased backlog and LMDB lifecycle regressions (2026-11-06). The release inventory below was last verified: 2026-08-25._
 
 ## 1. Stance
 
@@ -93,6 +93,30 @@ FastThink generation pinning across hot reload, and the invariant that two
 consecutive runtime-generation publications retain one process-owned ingest
 worker while swapping its `ToolingManager`.
 
+Unreleased backlog regressions (#179/#180, verified 2026-11-05) add
+`make test-gateway-boot` to the Linux/macOS test jobs. It launches isolated
+loopback gateway and bounded HelixDB mock processes with a private temporary
+configuration and no real credentials or production state. The test initializes
+MCP while the backend is absent, checks all 23 tools and bearer rejection,
+requires a real memory call to fail, then starts the backend and requires
+read recovery without reinitializing the MCP session or restarting the
+gateway. It also sends invalid FastThink parent/support indices over HTTP,
+checks INVALID_PARAMS and unchanged session state, then proves valid requests
+still succeed. Model URLs point only to the disposable backend.
+
+The test waits for background bootstrap completion separately from successful
+direct reads. A library regression fails initialization once, then races two
+initializers and proves one successful ontology bootstrap; a later initialize
+call performs no additional health or ontology work.
+
+Session-level tests additionally guard vacant-next-index aliasing, edge count,
+depth and activity-time preservation. MCP handler tests keep RBAC enabled and
+exercise invalid recall before memory search. The model-free release probe
+now rejects `isError` tool results rather than printing a false-green `ok`.
+These tests do not substitute for an actual macOS login/client-before-Docker
+reboot, real-database compatibility, or retained-heap profiling under
+PROFILING.md.
+
 The gateway CLI separately renders shell-free launchd and systemd service
 definitions and asserts immediate start, keepalive/restart policy, persisted
 bind/auth arguments and safe escaping. A release host smoke must start the
@@ -159,6 +183,30 @@ is restart-idempotent, the reader pool defaults to two workers per core, bulk
 indexed `UPDATE` preserves scalar versus collection response shapes, and the
 release image compiler cannot silently fall back to upstream sources.
 
+Unreleased #183 extends that target with no-export policy tests. The engine
+facade must discard events without converting or serializing their payloads,
+work without a Tokio runtime, and leave no background flush task even after
+concurrent calls. CLI tests cover absent/malformed/legacy settings, forced-off
+loading without file rewrites, no-runtime sender construction/shutdown, and
+refusal to enable basic/full reporting. Replica network setup rejects an
+external-routing Docker network before resetting any disposable target.
+These model-free tests do not replace live old/new network detection and
+write/read/restart acceptance on a checksummed disposable database copy.
+That acceptance passed on 2026-11-05 using a separately labelled no-LTO
+diagnostic backend: old image 10 detector connections, patched image zero;
+one DeepSeek-only MCP write remained readable by direct query and semantic
+search after planned DB/gateway restarts. RBAC enabled/active and its policy
+hash were preserved; all 57 census scalars were nondecreasing. This is
+functional privacy/persistence evidence, not a faithful release-memory pass.
+
+Mixed MCP/raw-HQL acceptance must keep the two ID domains explicit. A raw
+`Memory` node's `id` is the Helix node ID used by edge endpoints;
+`Memory.memory_id` is the public identifier returned in MCP `memory_ids`.
+Compare public IDs with raw `memory_id`, and resolve a public ID through
+`getMemory` before comparing raw edge endpoints. Comparing raw node `id` with
+an MCP identifier produces a false missing-fact verdict even when persistence
+and contradiction creation succeeded.
+
 The live differential lane replays one immutable, redacted trace first against
 the bounded mock and then against a cold real v2.3.5 copy. Workload and database
 memory are sampled in separate cgroups, the run aborts at 85% of the configured
@@ -168,6 +216,91 @@ process; diagnostic allocators can explain retention but cannot turn a failing
 faithful run green. The harness refuses production port `6970`, non-loopback or
 non-disposable Docker, shared workload/database containers, stale identities,
 and public artifact paths.
+
+Unreleased #177 coverage adds an opt-in `quiescence_seconds` scenario field
+(600–3600 seconds). Before starting the workload, the harness records cold
+database anonymous memory. After a successful workload and profiler shutdown,
+it keeps the same database running under the normal OOM/restart/85% guards for
+the entire idle window, independently of the workload timeout. Only then does
+it enforce `anon <= max(2 * cold_anon, 512 MiB)` and reset the target. Missing
+anonymous accounting fails closed. JSON reports include the baseline, bound,
+final measurement, wall/monotonic elapsed time, maximum clock discrepancy,
+sampling gap, continuity validity and verdict; TSV rows identify quiescent
+samples. Unreleased #191 rejects wall/monotonic discrepancies above five
+seconds or sampling gaps above `max(5 seconds, 3 * sampling interval)`;
+both clocks must complete the full idle interval. A suspended host or stalled
+observer invalidates the observation, not the datastore. Model-free regressions
+also cover hidden suspension, backward clock steps, cumulative drift, stalled
+sampling/capture and a small clock skew that must not shorten the interval.
+Other regression tests cover retained-heap failure despite a
+successful workload, the inclusive bound, guard abort, missing accounting,
+failed-workload skip and the ordering of idle observation before reset. Legacy
+traces without this field remain peak-only evidence, not proof that #177 is
+resolved.
+
+The unreleased #177 ownership fix adds `helixdb/helix-db/tests/property_ownership.rs`
+to `make test-helixdb-fork`. Ten synthetic original-mimalloc tests inspect live
+allocation addresses rather than RSS: positive control, constructor cleanup,
+repeated decode/reset, recursive array/object/key cleanup, copied views and
+registry growth, partial iterator errors, length-mismatch unwinding, truncated
+bincode, node/edge/vector wire compatibility, and native LMDB reads before/after
+reopening the store. A compile-fail arena doctest additionally prevents reset
+while a property reference remains in use. These tests neither change the
+allocator nor use LLM providers or production data. They prove the specific
+ownership regression, not the fraction of the current production heap it owns
+or compliance with the full faithful/quiescence release gate.
+
+Native validation on 2026-11-05/06 first exposed a separate LMDB invalid-free
+abort (#189). Fresh-process controls reproduced its stack before the arena fix
+(two of three runs) and after it (one of three); these small samples establish
+pre-existence, not failure rates. The maintained `lmdb-master3-sys` 0.2.5 patch
+now retains the root writer mutex until spill and remap cleanup finish.
+`helixdb/helix-db/tests/lmdb_writer_handoff.rs` checks the exact pinned C source
+using a diagnostic-only controlled interleaving fixture: the SHA-verified
+original fails in all four commit/abort/remap cases and the patched source
+passes. A third test exercises the actually linked `heed3` API: nested commit
+and abort, parent abort, empty commit, stable read snapshots, exact row counts
+and persisted values after closing/reopening. These synthetic tests require no
+LLM provider or production data; fixture hooks never enter engine builds.
+An isolated Linux ARM64 C matrix also passes all sixteen cases: patched versus
+SHA-verified original source, pthread versus explicit POSIX-semaphore locking,
+and the four commit/abort/remap modes. The patched eight cases preserve the
+successor; the eight original-source controls detect the violation. Disposable
+containers use no network or production mounts and are removed afterward.
+
+With both fixes, the unfiltered native library suite passes **1431 tests,
+zero failures, 16 pre-existing ignored**, and twelve fresh-process repetitions
+of the original mixed read/write stress pass. The ten original-mimalloc
+ownership regressions, arena compile-fail doctest, workspace/all-target check
+and 74 memory-harness contracts also pass. An obsolete default-worker assertion
+was corrected from eight to the already released two. The complete doctest
+command still has eight broken, pre-existing examples (#190; eight pass and
+three were already ignored); strict Clippy remains blocked by inherited
+diagnostics (#188). No failures are suppressed. These native diagnostic results
+do not claim a production deployment or a faithful/quiescence release pass.
+
+Unreleased #167 watchdog CLI coverage uses deterministic launchd/systemd output
+fixtures for running, stopped, missing, failed, incomplete and unavailable
+manager states. Nested launchd counters cannot supply the owning service PID.
+The Linux/macOS test matrix runs both library and `helixir` CLI tests.
+Detached-process tests distinguish running, stale, absent and invalid PID state
+without probing an invalid PID. A read-only local macOS check additionally
+proves the new CLI recognizes a running LaunchAgent without any detached PID
+file, even when the database endpoint is deliberately unavailable. Live
+systemd integration remains a Linux host acceptance check.
+
+Unreleased #184–#187 add consumer-quality regressions. Context-adjudication
+fixtures require the same subject, conditions and incompatibility for both
+NLI and LLM proposals, preserve genuine conflicts and non-conflict relations,
+reject malformed/duplicate/missing verdicts and bound batching. FastThink
+fixtures cover exact fact/index/source mapping, Unicode excerpt caps, weak and
+superseded annotations, reserve limits, actor isolation, sibling exclusion and
+empty evidence. Controversy tests cover both HQL directions, retained history
+and refreshed cached projections. Decision tests prove non-identical numeric,
+negated, entity-changed and unit-changed facts cannot take cosine-only NOOP,
+while byte-exact and novelty gates remain model-free and single/batch semantic
+paths are exercised. Real semantic acceptance uses DeepSeek only on a fresh
+isolated maintained database; these fixtures alone are not semantic proof.
 
 NLI is part of every build. Unit coverage verifies host-variant digest
 availability and the contradiction/paraphrase readiness contract; installer
@@ -193,6 +326,11 @@ user state. Release Linux binaries use an Ubuntu 22.04 build container and a
 symbol-version gate so the native archive and derived packages keep a Debian
 12/Ubuntu LTS-compatible glibc baseline; release validation clean-installs both
 architectures on both supported distribution families before publication.
+The v0.18.1 candidate also tests the official NuGet ONNX fetcher with twelve
+offline cases: fixed versions/checksums, all five native layouts, loader aliases,
+licenses, bounded HTTPS downloads, unsafe archive/output rejection and failure
+cleanup. These fixtures protect staging; real model inference and ABI gates
+still validate the compiled packages.
 The same fixture builds `helixir-client` independently for `amd64` and `arm64`,
 compares deterministic package hashes, installs it from the signed APT index,
 and asserts that the thin package contains its binary plus canonical
@@ -490,6 +628,35 @@ regression guards set slightly below measured baselines; raising the
 baselines is feature work, not test work.
 
 ## RBAC coverage
+
+Unreleased #192 adds twelve model-free contradiction-facade regressions in
+`src/core/helixir_client/contradictions/tests.rs` and an MCP missing-actor
+regression in `src/mcp/tools/memory_swarm.rs`. They cover read-only/foreign/
+unknown actor denial, worker cross-owner denial, multi-group cross-domain
+denial, actual stored ownership, pair selection by physical endpoint,
+idempotency, nonexistent pairs, malformed scope, immutable/raw-input guards,
+and authorized retraction ordering. Negative cases assert authorization or
+charter errors rather than accepting arbitrary transport failures. An initial
+fixture used zero total HTTP attempts; its failed evidence is preserved, and
+the corrected fixture permits one request without retries.
+The complete native suite then passed 415 library and 30 CLI tests, all-target
+check, strict all-target Clippy and formatting on the frozen #192 source.
+The first full-suite attempt stopped before tests because its local ONNX Runtime
+link environment was missing; the corrected run used the preserved, checksummed
+dynamic library and did not download dependencies or invoke models.
+
+`tests/contradiction_rbac_e2e.rs` adds an opt-in, disposable-only real MCP/HQL
+contract. Synthetic rows and disputes are seeded through an authorized admin
+fixture without generative LLM calls. It compares full dispute/history views
+and node/edge census before and after denied requests, verifies that resolving
+one pair leaves sibling and foreign disputes untouched, and covers owner/
+moderator success, idempotency and protected retraction. The canonical manifest
+contains 61 opt-in cases; inventory registration is not evidence of executing
+the full matrix. New live verification remains pending its rebuilt backend.
+All six selected release E2E executables, including this one, compiled and
+listed their tests successfully. Their bodies were not run against the new
+backend: its release build stopped at the global VM reserve guard without OOM
+or a new image. This resource stop is not a passing live security test.
 
 The RBAC unit matrix in `core::rbac` and `core::rbac_compat` covers all six
 roles, deny-by-default, worker authorship, viewer write denial, global admin

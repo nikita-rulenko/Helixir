@@ -59,8 +59,11 @@ impl SearchEngine {
         let cross_user_cacheable = effective_user_id.is_none() && !window.is_active();
         if cross_user_cacheable {
             let cache_key = embedding_cache_key(query_embedding);
-            if let Some(cached) = self.cross_user_cache.get(&cache_key).await {
+            if let Some(mut cached) = self.cross_user_cache.get(&cache_key).await {
                 info!("Cross-user cache hit for scope={}", scope);
+                // Dispute resolution may happen in another agent process.
+                // Ranking can be cached; an active-dispute claim must be live.
+                Self::refresh_cached_controversies(&self.client, &mut cached, user_id).await;
                 return Ok(cached);
             }
         }

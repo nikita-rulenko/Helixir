@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from argparse import Namespace
 import os
 import stat
 import tempfile
@@ -17,6 +18,33 @@ from tools.profiling.validate_samply import SamplyValidationError, validate
 
 
 class TargetSafetyTests(unittest.TestCase):
+    def test_invalid_network_fails_before_disposable_target_removal(self) -> None:
+        args = Namespace(
+            daemon_id="expected",
+            container="helixir-profile-replica-db",
+            volume="helixir-profile-replica-data",
+            port=18077,
+            network="helixir-profile-telemetry-net",
+        )
+        with (
+            patch.object(helixdb_target, "validate_daemon"),
+            patch.object(helixdb_target, "run", return_value='[{"Internal":false}]') as run,
+            self.assertRaisesRegex(helixdb_target.TargetError, "must be internal"),
+        ):
+            helixdb_target.reset(args)
+        run.assert_called_once_with(["docker", "network", "inspect", args.network])
+
+    def test_replica_network_must_be_disposable_and_internal(self) -> None:
+        with patch.object(helixdb_target, "run", return_value='[{"Internal":true}]'):
+            helixdb_target.validate_internal_network("helixir-profile-telemetry-net")
+        for value in ('[{"Internal":false}]', '[{}]', '[]'):
+            with self.subTest(value=value), patch.object(
+                helixdb_target, "run", return_value=value
+            ), self.assertRaises(helixdb_target.TargetError):
+                helixdb_target.validate_internal_network("helixir-profile-telemetry-net")
+        with self.assertRaisesRegex(helixdb_target.TargetError, "unsafe network"):
+            helixdb_target.validate_internal_network("bridge")
+
     def test_only_disposable_profile_names_are_accepted(self) -> None:
         helixdb_target.safe_name("helixir-profile-db", "container")
         for name in ("helix-helixir-local-bench_app", "production", "helixir-profile-"):

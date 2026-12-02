@@ -1,4 +1,4 @@
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 use heed3::{Env, EnvOpenOptions, RoTxn};
 use rand::Rng;
 use tempfile::TempDir;

@@ -16,6 +16,7 @@ use super::{
         convert_vector_endianness, migrate,
     },
 };
+use crate::utils::arena::Arena as Bump;
 use crate::{
     helix_engine::{
         bm25::bm25::{
@@ -31,7 +32,6 @@ use crate::{
     protocol::value::Value,
     utils::{items::Node, properties::ImmutablePropertiesMap},
 };
-use bumpalo::Bump;
 use std::collections::HashMap;
 use tempfile::TempDir;
 
@@ -224,7 +224,7 @@ fn bm25_search_ids(storage: &HelixGraphStorage, query: &str) -> Vec<u128> {
 
 #[test]
 fn test_convert_vector_endianness_empty_input() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let result = convert_vector_endianness(&[], VectorEndianness::BigEndian, &arena);
 
     assert!(result.is_ok());
@@ -233,7 +233,7 @@ fn test_convert_vector_endianness_empty_input() {
 
 #[test]
 fn test_convert_vector_endianness_single_f64() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let value: f64 = 3.14159;
     let big_endian_bytes = value.to_be_bytes();
 
@@ -247,7 +247,7 @@ fn test_convert_vector_endianness_single_f64() {
 
 #[test]
 fn test_convert_vector_endianness_multiple_f64s() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let values = vec![1.0, 2.5, -3.7, 4.2, 5.9];
     let big_endian_bytes = create_test_vector_bytes(&values, VectorEndianness::BigEndian);
 
@@ -267,7 +267,7 @@ fn test_convert_vector_endianness_multiple_f64s() {
 
 #[test]
 fn test_convert_vector_endianness_invalid_length() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let invalid_bytes = vec![1, 2, 3, 4, 5]; // Not a multiple of 8
 
     let result = convert_vector_endianness(&invalid_bytes, VectorEndianness::BigEndian, &arena);
@@ -279,7 +279,7 @@ fn test_convert_vector_endianness_invalid_length() {
 
 #[test]
 fn test_convert_vector_endianness_roundtrip() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let values = vec![1.0, 2.5, -3.7, 100.123, -999.999];
 
     // Start with big endian
@@ -302,7 +302,7 @@ fn test_convert_vector_endianness_roundtrip() {
 
 #[test]
 fn test_convert_vector_endianness_special_values() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let special_values = vec![
         0.0,
         -0.0,
@@ -331,7 +331,7 @@ fn test_convert_vector_endianness_special_values() {
 
 #[test]
 fn test_convert_vector_endianness_from_little_endian() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let values = vec![1.1, 2.2, 3.3];
     let little_endian_bytes = create_test_vector_bytes(&values, VectorEndianness::LittleEndian);
 
@@ -355,7 +355,7 @@ fn test_convert_vector_endianness_from_little_endian() {
 
 #[test]
 fn test_convert_old_properties_basic() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let old_bytes = create_old_properties("test_label", false, HashMap::new());
 
     let result = convert_old_vector_properties_to_new_format(&old_bytes, &arena);
@@ -368,7 +368,7 @@ fn test_convert_old_properties_basic() {
 
 #[test]
 fn test_convert_old_properties_with_deleted_flag() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let old_bytes = create_old_properties("deleted_vector", true, HashMap::new());
 
     let result = convert_old_vector_properties_to_new_format(&old_bytes, &arena);
@@ -378,7 +378,7 @@ fn test_convert_old_properties_with_deleted_flag() {
 
 #[test]
 fn test_convert_old_properties_with_extra_props() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let mut extra = HashMap::new();
     extra.insert("name".to_string(), Value::String("test".to_string()));
     extra.insert("count".to_string(), Value::F64(42.0));
@@ -393,7 +393,7 @@ fn test_convert_old_properties_with_extra_props() {
 
 #[test]
 fn test_convert_old_properties_empty_extra_props() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let old_bytes = create_old_properties("minimal", false, HashMap::new());
 
     let result = convert_old_vector_properties_to_new_format(&old_bytes, &arena);
@@ -404,7 +404,7 @@ fn test_convert_old_properties_empty_extra_props() {
 #[test]
 #[should_panic(expected = "all old vectors should have label")]
 fn test_convert_old_properties_missing_label() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let mut props = HashMap::new();
     props.insert("is_deleted".to_string(), Value::Boolean(false));
     // Missing "label"
@@ -416,7 +416,7 @@ fn test_convert_old_properties_missing_label() {
 #[test]
 #[should_panic(expected = "all old vectors should have deleted")]
 fn test_convert_old_properties_missing_is_deleted() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let mut props = HashMap::new();
     props.insert("label".to_string(), Value::String("test".to_string()));
     // Missing "is_deleted"
@@ -427,7 +427,7 @@ fn test_convert_old_properties_missing_is_deleted() {
 
 #[test]
 fn test_convert_old_properties_invalid_bincode() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let invalid_bytes = vec![1, 2, 3, 4, 5]; // Not valid bincode
 
     let result = convert_old_vector_properties_to_new_format(&invalid_bytes, &arena);
@@ -725,7 +725,7 @@ fn test_migrate_cognee_vector_string_dates_error() {
 
             // Try to deserialize as VectorWithoutData (what v_from_type does)
             use crate::helix_engine::vector_core::vector_without_data::VectorWithoutData;
-            let arena2 = bumpalo::Bump::new();
+            let arena2 = crate::utils::arena::Arena::new();
             let deserialize_result =
                 VectorWithoutData::from_bincode_bytes(&arena2, migrated_bytes, 123u128);
 
@@ -839,7 +839,7 @@ proptest! {
     fn proptest_endianness_conversion_preserves_values(
         values in prop::collection::vec(prop::num::f64::ANY, 1..100)
     ) {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
 
         // Filter out NaN for equality comparison
         let values: Vec<f64> = values.into_iter().filter(|v| !v.is_nan()).collect();
@@ -871,7 +871,7 @@ proptest! {
     fn proptest_endianness_conversion_valid_length(
         byte_count in 1usize..200
     ) {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let bytes = vec![0u8; byte_count];
 
         let result = convert_vector_endianness(&bytes, VectorEndianness::BigEndian, &arena);
@@ -889,7 +889,7 @@ proptest! {
         is_deleted in any::<bool>(),
         prop_count in 0usize..10
     ) {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let mut extra_props = HashMap::new();
 
         for i in 0..prop_count {
@@ -914,7 +914,7 @@ proptest! {
 
 #[test]
 fn test_error_invalid_vector_data_length() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let invalid_bytes = vec![1, 2, 3, 4, 5, 6, 7]; // 7 bytes, not multiple of 8
 
     let result = convert_vector_endianness(&invalid_bytes, VectorEndianness::BigEndian, &arena);
@@ -930,7 +930,7 @@ fn test_error_invalid_vector_data_length() {
 
 #[test]
 fn test_error_corrupted_property_data() {
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
     let corrupted = vec![255u8; 100]; // Random bytes, not valid bincode
 
     let result = convert_old_vector_properties_to_new_format(&corrupted, &arena);

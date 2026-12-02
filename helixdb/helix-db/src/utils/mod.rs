@@ -1,4 +1,5 @@
 pub mod aggregate;
+pub mod arena;
 pub mod group_by;
 pub mod id;
 pub mod items;

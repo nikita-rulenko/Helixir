@@ -29,7 +29,7 @@ impl G {
     pub fn new<'db: 'arena, 'arena: 'txn, 'txn>(
         storage: &'db HelixGraphStorage,
         txn: &'txn RoTxn<'db>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> RoTraversalIterator<
         'db,
         'arena,
@@ -66,7 +66,7 @@ impl G {
         storage: &'db HelixGraphStorage,
         txn: &'txn RoTxn<'db>,
         items: impl Iterator<Item = TraversalValue<'arena>>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> RoTraversalIterator<
         'db,
         'arena,
@@ -98,7 +98,7 @@ impl G {
     /// ```
     pub fn new_mut<'db: 'arena, 'arena: 'txn, 'txn>(
         storage: &'db HelixGraphStorage,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
         txn: &'txn mut RwTxn<'db>,
     ) -> RwTraversalIterator<
         'db,
@@ -121,7 +121,7 @@ impl G {
         storage: &'db HelixGraphStorage,
         txn: &'txn mut RwTxn<'db>,
         items: impl Iterator<Item = TraversalValue<'arena>>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> RwTraversalIterator<
         'db,
         'arena,
@@ -141,7 +141,7 @@ impl G {
         storage: &'db HelixGraphStorage,
         txn: &'txn mut RwTxn<'db>,
         item: TraversalValue<'arena>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> RwTraversalIterator<
         'db,
         'arena,

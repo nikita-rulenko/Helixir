@@ -1,6 +1,7 @@
 use super::test_utils::props_option;
 use std::sync::Arc;
 
+use crate::utils::arena::Arena as Bump;
 use crate::{
     helix_engine::{
         storage_core::HelixGraphStorage,
@@ -13,7 +14,6 @@ use crate::{
     },
     props,
 };
-use bumpalo::Bump;
 use tempfile::TempDir;
 
 fn setup_test_db() -> (TempDir, Arc<HelixGraphStorage>) {

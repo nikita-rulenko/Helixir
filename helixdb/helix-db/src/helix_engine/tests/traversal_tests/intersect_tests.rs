@@ -17,7 +17,7 @@ use crate::{
     protocol::value::Value,
 };
 
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 use tempfile::TempDir;
 
 fn setup_test_db() -> (TempDir, Arc<HelixGraphStorage>) {

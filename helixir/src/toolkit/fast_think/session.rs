@@ -62,6 +62,11 @@ impl ThinkingSession {
         edge_type: Option<ThoughtEdge>,
         limits: &FastThinkLimits,
     ) -> Result<NodeIndex, FastThinkError> {
+        // Validate before inserting a node or changing lifecycle state: a
+        // vacant index could otherwise become the newly inserted node itself.
+        if parent.is_some_and(|idx| self.graph.node_weight(idx).is_none()) {
+            return Err(FastThinkError::ThoughtNotFound);
+        }
         if self.started_at.elapsed() > limits.thinking_timeout {
             self.status = SessionStatus::TimedOut;
             return Err(FastThinkError::Timeout);
@@ -134,6 +139,14 @@ impl ThinkingSession {
         supporting_thoughts: &[NodeIndex],
         limits: &FastThinkLimits,
     ) -> Result<NodeIndex, FastThinkError> {
+        // Check every support before add_thought mutates the graph. Validating
+        // only the first support permits partial conclusions and worker panics.
+        if supporting_thoughts
+            .iter()
+            .any(|&idx| self.graph.node_weight(idx).is_none())
+        {
+            return Err(FastThinkError::ThoughtNotFound);
+        }
         let parent = supporting_thoughts.first().copied();
 
         let node = self.add_thought(
@@ -407,23 +420,28 @@ impl ThinkingSession {
         };
 
         for (cidx, _) in self.get_conclusions() {
-            let mut stack: Vec<NodeIndex> = self
+            let supporters: Vec<NodeIndex> = self
                 .graph
                 .neighbors_directed(cidx, Direction::Incoming)
                 .collect();
+            // Only explicitly selected branch roots include their attached
+            // recalls. Visiting a common ancestor must not select siblings.
+            for idx in &supporters {
+                if self.graph.node_weight(*idx).is_some_and(|t| !t.is_recall()) {
+                    for child in self.graph.neighbors_directed(*idx, Direction::Outgoing) {
+                        if let Some(t) = self.graph.node_weight(child) {
+                            push_recall(t, &mut pushed, &mut evidence);
+                        }
+                    }
+                }
+            }
+            let mut stack = supporters;
             while let Some(idx) = stack.pop() {
                 if !seen.insert(idx) {
                     continue;
                 }
                 if let Some(t) = self.graph.node_weight(idx) {
                     push_recall(t, &mut pushed, &mut evidence);
-                }
-                // Recalls attached UNDER a supporting thought count as its
-                // evidence (think_recall parents them to the thought).
-                for child in self.graph.neighbors_directed(idx, Direction::Outgoing) {
-                    if let Some(t) = self.graph.node_weight(child) {
-                        push_recall(t, &mut pushed, &mut evidence);
-                    }
                 }
                 stack.extend(self.graph.neighbors_directed(idx, Direction::Incoming));
             }

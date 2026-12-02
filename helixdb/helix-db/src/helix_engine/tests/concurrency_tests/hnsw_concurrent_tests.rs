@@ -12,7 +12,7 @@
 /// - Multiple inserts at same level could create invalid graph topology
 /// - Delete during search might return inconsistent results
 /// - LMDB transaction model provides MVCC but needs validation
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 use heed3::RoTxn;
 use rand::Rng;
 use serial_test::serial;

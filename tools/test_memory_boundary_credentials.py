@@ -67,6 +67,13 @@ class PrivateLlmCredentialTests(unittest.TestCase):
             mb.validate_trace(value)
         value["scenarios"][0]["llm_runtime"] = scenario()["llm_runtime"]
         mb.validate_trace(value)
+        value["scenarios"][0]["llm_runtime"] = {
+            "provider": "deepseek", "model": "deepseek-flash",
+        }
+        mb.validate_trace(value)
+        value["scenarios"][0]["llm_runtime"]["model"] = []
+        with self.assertRaisesRegex(mb.HarnessError, "approved provider/model"):
+            mb.validate_trace(value)
 
     def test_partial_config_inherits_private_auth_and_pins_gpt_oss(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -87,7 +94,50 @@ class PrivateLlmCredentialTests(unittest.TestCase):
         self.assertEqual(expanded["HELIX_LLM_PROVIDER"], "cerebras")
         self.assertEqual(expanded["HELIX_LLM_MODEL"], "gpt-oss-120b")
         self.assertEqual(expanded["HELIX_LLM_API_KEY"], "private-test-key")
+        self.assertEqual(expanded["HELIX_LLM_FALLBACK_CHAIN"], "")
+        self.assertEqual(expanded["HELIX_LLM_BASE_URL"],
+                         "https://api.cerebras.ai/v1/chat/completions")
         self.assertNotIn("private-test-key", json.dumps(scenario()))
+
+    def test_deepseek_runtime_pins_private_key_endpoint_and_disabled_fallback(self) -> None:
+        for model in ("deepseek-flash", "deepseek-v4-flash"):
+            with self.subTest(model=model), tempfile.TemporaryDirectory() as directory:
+                private = Path(directory) / "helixir.toml"
+                private.write_text(
+                    f'llm_provider = "deepseek"\nllm_model = "{model}"\n'
+                    'llm_api_key = "private-test-key"\n', encoding="utf-8",
+                )
+                private.chmod(0o600)
+                selected = {"env": {}, "llm_runtime": {"provider": "deepseek", "model": model}}
+                with patch.dict(os.environ, {"HELIXIR_MEMORY_HARNESS_LLM_CONFIG": str(private)}):
+                    expanded = mb.scenario_env(selected, Path(directory) / "output")
+                self.assertEqual(expanded["HELIX_LLM_PROVIDER"], "deepseek")
+                self.assertEqual(expanded["HELIX_LLM_MODEL"], model)
+                self.assertEqual(expanded["HELIX_LLM_API_KEY"], "private-test-key")
+                self.assertEqual(expanded["HELIX_LLM_BASE_URL"],
+                                 "https://api.deepseek.com/chat/completions")
+                self.assertEqual(expanded["HELIX_LLM_FALLBACK_CHAIN"], "")
+                self.assertNotIn("private-test-key", json.dumps(selected))
+
+    def test_mismatched_private_provider_cannot_substitute_another_model(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            private = Path(directory) / "helixir.toml"
+            private.write_text('llm_provider = "cerebras"\nllm_model = "gpt-oss-120b"\n'
+                               'llm_api_key = "private-test-key"\n', encoding="utf-8")
+            private.chmod(0o600)
+            selected = {"llm_runtime": {"provider": "deepseek", "model": "deepseek-flash"}}
+            with patch.dict(os.environ, {"HELIXIR_MEMORY_HARNESS_LLM_CONFIG": str(private)}):
+                with self.assertRaisesRegex(mb.HarnessError, "does not match"):
+                    mb.scenario_env(selected, Path(directory) / "output")
+
+    def test_unapproved_or_malformed_runtime_fails_closed_before_loading_auth(self) -> None:
+        for runtime in ({"provider": "deepseek", "model": []},
+                        {"provider": "cerebras", "model": "deepseek-flash"},
+                        {"provider": "unknown", "model": "unknown"}):
+            with self.subTest(runtime=runtime), self.assertRaisesRegex(
+                mb.HarnessError, "approved provider/model"
+            ):
+                mb.scenario_env({"llm_runtime": runtime}, Path("/private/output"))
 
     def test_private_llm_runtime_rejects_missing_or_empty_auth(self) -> None:
         with (

@@ -14,7 +14,7 @@ where
     'arena: 'txn,
 {
     pub storage: &'db HelixGraphStorage,
-    pub arena: &'arena bumpalo::Bump,
+    pub arena: &'arena crate::utils::arena::Arena,
     pub txn: &'txn RoTxn<'db>,
     pub inner: I,
 }
@@ -83,7 +83,7 @@ where
     'arena: 'txn,
 {
     pub storage: &'db HelixGraphStorage,
-    pub arena: &'arena bumpalo::Bump,
+    pub arena: &'arena crate::utils::arena::Arena,
     pub txn: &'txn mut RwTxn<'db>,
     pub inner: I,
 }
@@ -105,7 +105,7 @@ impl<'db, 'arena, 'txn, I: Iterator<Item = Result<TraversalValue<'arena>, GraphE
     pub fn new(
         storage: &'db HelixGraphStorage,
         txn: &'txn mut RwTxn<'db>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
         inner: I,
     ) -> Self {
         Self {

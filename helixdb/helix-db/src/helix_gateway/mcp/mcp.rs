@@ -1,3 +1,4 @@
+use crate::utils::arena::Arena as Bump;
 use crate::{
     helix_engine::{
         storage_core::HelixGraphStorage,
@@ -11,7 +12,6 @@ use crate::{
     protocol::{Format, Request, Response},
     utils::id::v6_uuid,
 };
-use bumpalo::Bump;
 use helix_macros::mcp_handler;
 use serde::Deserialize;
 use std::{

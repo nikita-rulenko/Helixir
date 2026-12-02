@@ -142,7 +142,7 @@ impl<'arena> HVector<'arena> {
     /// NOTE: in this method, fixint encoding is used
     #[inline]
     pub fn from_bincode_bytes<'txn>(
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
         properties: Option<&'txn [u8]>,
         raw_vector_data: &'txn [u8],
         id: u128,
@@ -169,7 +169,7 @@ impl<'arena> HVector<'arena> {
     /// Casts the raw bytes to a f64 slice by copying them once into the arena
     #[inline]
     pub fn cast_raw_vector_data<'txn>(
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
         raw_vector_data: &'txn [u8],
     ) -> &'arena [f64] {
         assert!(!raw_vector_data.is_empty(), "raw_vector_data.len() == 0");
@@ -213,7 +213,7 @@ impl<'arena> HVector<'arena> {
 
     /// Uses just the vector data to generate a HVector struct
     pub fn from_raw_vector_data<'txn>(
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
         raw_vector_data: &'txn [u8],
         label: &'arena str,
         id: u128,

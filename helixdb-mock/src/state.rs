@@ -213,6 +213,34 @@ impl StateStore {
             .filter(|record| record.collection == collection)
             .count()
     }
+
+    /// Retire only already stored open edges for this directed pair, in place.
+    /// An absent or already resolved pair never manufactures an updated row.
+    pub(crate) fn resolve_contradiction_pair(&mut self, params: &Value) -> Vec<Value> {
+        let mut updated = Vec::new();
+        for record in &mut self.records {
+            if record.collection != "contradiction" {
+                continue;
+            }
+            let Some(properties) = record
+                .value
+                .get_mut("properties")
+                .and_then(Value::as_object_mut)
+            else {
+                continue;
+            };
+            if properties.get("from_id") != params.get("from_id")
+                || properties.get("to_id") != params.get("to_id")
+                || properties.get("resolved").and_then(Value::as_i64) != Some(0)
+            {
+                continue;
+            }
+            properties.insert("resolved".into(), Value::from(1));
+            properties.insert("resolution_strategy".into(), params["strategy"].clone());
+            updated.push(record.value.clone());
+        }
+        updated
+    }
 }
 
 fn identifiers_match(record: &Value, params: &Value) -> bool {

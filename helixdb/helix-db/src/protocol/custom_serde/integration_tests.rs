@@ -14,9 +14,9 @@ mod integration_tests {
     use crate::helix_engine::vector_core::vector::HVector;
     use crate::protocol::date::Date;
     use crate::protocol::value::Value;
+    use crate::utils::arena::Arena as Bump;
     use crate::utils::items::{Edge, Node};
     use bincode::Options;
-    use bumpalo::Bump;
 
     // ========================================================================
     // NODE ROUNDTRIP SERIALIZATION TESTS

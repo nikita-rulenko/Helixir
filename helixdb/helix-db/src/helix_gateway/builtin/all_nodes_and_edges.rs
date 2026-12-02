@@ -68,7 +68,7 @@ pub async fn nodes_edges_handler(
 pub fn nodes_edges_inner(input: HandlerInput) -> Result<protocol::Response, GraphError> {
     let db = Arc::clone(&input.graph.storage);
     let txn = db.graph_env.read_txn().map_err(GraphError::from)?;
-    let arena = bumpalo::Bump::new();
+    let arena = crate::utils::arena::Arena::new();
 
     let (limit, node_label) = if !input.request.body.is_empty() {
         match sonic_rs::from_slice::<sonic_rs::Value>(&input.request.body) {
@@ -129,7 +129,7 @@ fn get_all_nodes_edges_json(
     db: &Arc<crate::helix_engine::storage_core::HelixGraphStorage>,
     txn: &RoTxn,
     node_label: Option<String>,
-    arena: &bumpalo::Bump,
+    arena: &crate::utils::arena::Arena,
 ) -> Result<String, GraphError> {
     use sonic_rs::json;
 
@@ -257,7 +257,7 @@ mod tests {
 
         let (engine, _temp_dir) = setup_test_engine();
         let mut txn = engine.storage.graph_env.write_txn().unwrap();
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
 
         let props1 = [("name", Value::String("Alice".to_string()))];
         let props_map1 = ImmutablePropertiesMap::new(
@@ -329,7 +329,7 @@ mod tests {
 
         let (engine, _temp_dir) = setup_test_engine();
         let mut txn = engine.storage.graph_env.write_txn().unwrap();
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
 
         let mut nodes = Vec::new();
         for i in 0..10 {
@@ -394,7 +394,7 @@ mod tests {
 
         let (engine, _temp_dir) = setup_test_engine();
         let mut txn = engine.storage.graph_env.write_txn().unwrap();
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
 
         let props = [("name", Value::String("Test".to_string()))];
         let props_map = ImmutablePropertiesMap::new(

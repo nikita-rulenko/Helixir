@@ -8,8 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .contract import (
-    FAITHFUL_LLM_MODEL,
-    FAITHFUL_LLM_PROVIDER,
+    FAITHFUL_LLM_RUNTIMES,
     HarnessError,
     ROOT,
 )
@@ -20,6 +19,13 @@ def private_llm_env(scenario: dict[str, Any]) -> dict[str, str]:
     runtime = scenario.get("llm_runtime")
     if runtime is None:
         return {}
+    if (
+        not isinstance(runtime, dict)
+        or set(runtime) != {"provider", "model"}
+        or not all(isinstance(runtime.get(key), str) for key in ("provider", "model"))
+        or (runtime["provider"], runtime["model"]) not in FAITHFUL_LLM_RUNTIMES
+    ):
+        raise HarnessError("faithful LLM runtime is not an approved provider/model pair")
     source_raw = os.environ.get("HELIXIR_MEMORY_HARNESS_LLM_CONFIG", "").strip()
     if not source_raw:
         raise HarnessError(
@@ -39,8 +45,8 @@ def private_llm_env(scenario: dict[str, Any]) -> dict[str, str]:
         raise HarnessError("private LLM config is not valid TOML") from error
     provider = runtime["provider"]
     model = runtime["model"]
-    if provider != FAITHFUL_LLM_PROVIDER or model != FAITHFUL_LLM_MODEL:
-        raise HarnessError("faithful LLM runtime is not pinned to cerebras/gpt-oss")
+    if (provider, model) not in FAITHFUL_LLM_RUNTIMES:
+        raise HarnessError("faithful LLM runtime is not an approved provider/model pair")
     if config.get("llm_provider") != provider or config.get("llm_model") != model:
         raise HarnessError("private LLM config does not match the pinned runtime")
     api_key = config.get("llm_api_key")
@@ -50,4 +56,9 @@ def private_llm_env(scenario: dict[str, Any]) -> dict[str, str]:
         "HELIX_LLM_PROVIDER": provider,
         "HELIX_LLM_MODEL": model,
         "HELIX_LLM_API_KEY": api_key,
+        "HELIX_LLM_BASE_URL": {
+            "cerebras": "https://api.cerebras.ai/v1/chat/completions",
+            "deepseek": "https://api.deepseek.com/chat/completions",
+        }[provider],
+        "HELIX_LLM_FALLBACK_CHAIN": "",
     }

@@ -26,12 +26,41 @@ fn token() -> String {
     )
 }
 
+fn report_profile_llm(client: &HelixirClient) {
+    let config = client.config();
+    if std::env::var("HELIXIR_PROFILE_DEEPSEEK_ONLY").as_deref() == Ok("1") {
+        assert_eq!(
+            config.llm_provider, "deepseek",
+            "trial must not use Cerebras"
+        );
+        assert_eq!(config.llm_model, "deepseek-v4-flash");
+        assert_eq!(
+            config.llm_base_url.as_deref(),
+            Some(helixir::DEFAULT_DEEPSEEK_URL)
+        );
+        assert!(
+            !config.llm_fallback_enabled,
+            "trial generation fallback must be disabled"
+        );
+        assert!(config.llm_fallback_chain.is_empty());
+    }
+    // Only non-secret runtime identity; never include credentials or inputs.
+    println!(
+        "profile LLM runtime: provider={} model={} fallback_enabled={} fallback_tiers={}",
+        config.llm_provider,
+        config.llm_model,
+        config.llm_fallback_enabled,
+        config.llm_fallback_chain.len()
+    );
+}
+
 #[tokio::test]
 #[ignore = "needs HELIX_E2E=1 + live HelixDB + LLM + Category schema deployed"]
 async fn daemon_on_call_runs_exactly_one_pass() {
     assert_eq!(std::env::var("HELIX_E2E").unwrap_or_default(), "1");
 
     let client = HelixirClient::from_env().expect("from_env");
+    report_profile_llm(&client);
     client.initialize().await.expect("initialize");
     let actor = common::e2e_actor();
     let group = common::e2e_group();
@@ -100,6 +129,7 @@ async fn daemon_profile_stage_runs_exactly_one_pass() {
     };
 
     let client = HelixirClient::from_env().expect("from_env");
+    report_profile_llm(&client);
     assert_eq!(
         client.config().watchdog.enabled,
         watchdog,

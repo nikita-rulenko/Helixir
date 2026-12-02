@@ -14,7 +14,9 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use helixir::core::HelixirClient;
+use helixir::core::config::WriteConfig;
 use helixir::llm::extractor::ExtractedMemory;
+use helixir::llm::nli::{NliJudge, NliLabel};
 
 mod common;
 
@@ -35,7 +37,7 @@ async fn nli_routes_a_typed_edge_with_a_dead_llm() {
     assert_eq!(std::env::var("HELIX_E2E").unwrap_or_default(), "1");
 
     {
-        let model_dir = helixir::llm::nli::NliJudge::default_dir();
+        let model_dir = NliJudge::default_dir();
         if !model_dir.join("model.onnx").exists() {
             println!("SKIP: NLI model not installed at {}", model_dir.display());
             return;
@@ -55,18 +57,42 @@ async fn nli_routes_a_typed_edge_with_a_dead_llm() {
         );
         let user = format!("nliroute_{}", &run[..10]);
 
-        // A same-subject NEGATION pair: negations barely move embeddings, so
-        // the pair lands in the 0.70–0.98 gray zone (below the dedup gate,
-        // above the recall floor) and reaches Phase D — where the NLI judge
-        // types it CONTRADICTS locally. The LLM key is dead on purpose: with
-        // no working model, only the router can create this edge.
-        let a = format!(
-            "NLITEST{run}: the nightly export job always retries failed uploads three times."
+        // Entailment remains local and model-free. Inferred CONTRADICTS now
+        // requires semantic context verification (#184), so a dead LLM must
+        // not manufacture disputes. Keep this oracle on the SUPPORTS path its
+        // module contract promises, using a plain specific -> general pair.
+        // The fresh E2E database provides isolation; the unique user only
+        // distinguishes provenance. An opaque run nonce in the model input can
+        // distort the NLI classification.
+        let a = "A man is playing a guitar.".to_string();
+        let b = "A man is playing an instrument.".to_string();
+
+        // Qualify the fixture against the exact installed model before writing
+        // fixture facts. Mirror the router's direction order so a future model
+        // change fails as a clear fixture precondition, not as a missing edge.
+        let mut judge = NliJudge::load(&model_dir).expect("load NLI fixture precondition model");
+        let first = judge
+            .classify(&b, &a)
+            .expect("classify general -> specific fixture direction");
+        let (label, scores) = if first.0 == NliLabel::Neutral {
+            judge
+                .classify(&a, &b)
+                .expect("classify specific -> general fixture direction")
+        } else {
+            first
+        };
+        let min_prob = WriteConfig::default().nli_route_min_prob;
+        assert_eq!(
+            label,
+            NliLabel::Entailment,
+            "NLI fixture precondition must route entailment; got {label:?} with scores {scores:?}"
         );
-        let b = format!(
-            "NLITEST{run}: uploads that fail during the nightly export are never retried — \
-             the job drops them immediately and moves on."
+        assert!(
+            scores[1] >= min_prob,
+            "NLI fixture precondition entailment confidence {} is below production threshold {min_prob}",
+            scores[1]
         );
+        drop(judge);
 
         let r1 = client
             .add_prepared_as_in_group(
@@ -102,6 +128,12 @@ async fn nli_routes_a_typed_edge_with_a_dead_llm() {
             "NLI must route at least one typed edge with a dead LLM (relations_created={}) — \
              the amplifier contract: a graph even for a model that can't reason",
             r2.relations_created
+        );
+        assert!(
+            common::db_edge_types_out(&r2.memory_ids[0])
+                .iter()
+                .any(|edge| edge == "SUPPORTS"),
+            "local entailment must persist SUPPORTS"
         );
 
         println!(

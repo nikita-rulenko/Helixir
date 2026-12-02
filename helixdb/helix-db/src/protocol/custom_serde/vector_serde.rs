@@ -7,7 +7,7 @@ use std::fmt;
 
 /// Helper DeserializeSeed for Option<ImmutablePropertiesMap>
 struct OptionPropertiesMapDeSeed<'arena> {
-    arena: &'arena bumpalo::Bump,
+    arena: &'arena crate::utils::arena::Arena,
 }
 
 impl<'de, 'arena> DeserializeSeed<'de> for OptionPropertiesMapDeSeed<'arena> {
@@ -18,7 +18,7 @@ impl<'de, 'arena> DeserializeSeed<'de> for OptionPropertiesMapDeSeed<'arena> {
         D: serde::Deserializer<'de>,
     {
         struct OptVisitor<'arena> {
-            arena: &'arena bumpalo::Bump,
+            arena: &'arena crate::utils::arena::Arena,
         }
 
         impl<'de, 'arena> Visitor<'de> for OptVisitor<'arena> {
@@ -51,7 +51,7 @@ impl<'de, 'arena> DeserializeSeed<'de> for OptionPropertiesMapDeSeed<'arena> {
 
 /// DeserializeSeed for Node that allocates label and properties into the arena
 pub struct VectorDeSeed<'txn, 'arena> {
-    pub arena: &'arena bumpalo::Bump,
+    pub arena: &'arena crate::utils::arena::Arena,
     pub raw_vector_data: &'txn [u8],
     pub id: u128,
 }
@@ -64,7 +64,7 @@ impl<'de, 'txn, 'arena> serde::de::DeserializeSeed<'de> for VectorDeSeed<'txn, '
         D: serde::de::Deserializer<'de>,
     {
         struct VectorVisitor<'txn, 'arena> {
-            arena: &'arena bumpalo::Bump,
+            arena: &'arena crate::utils::arena::Arena,
             raw_vector_data: &'txn [u8],
             id: u128,
         }
@@ -123,7 +123,7 @@ impl<'de, 'txn, 'arena> serde::de::DeserializeSeed<'de> for VectorDeSeed<'txn, '
 
 /// DeserializeSeed for Node that allocates label and properties into the arena
 pub struct VectoWithoutDataDeSeed<'arena> {
-    pub arena: &'arena bumpalo::Bump,
+    pub arena: &'arena crate::utils::arena::Arena,
     pub id: u128,
 }
 
@@ -135,7 +135,7 @@ impl<'de, 'arena> serde::de::DeserializeSeed<'de> for VectoWithoutDataDeSeed<'ar
         D: serde::de::Deserializer<'de>,
     {
         struct VectorVisitor<'arena> {
-            arena: &'arena bumpalo::Bump,
+            arena: &'arena crate::utils::arena::Arena,
             id: u128,
         }
 

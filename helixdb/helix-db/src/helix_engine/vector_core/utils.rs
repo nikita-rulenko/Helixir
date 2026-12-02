@@ -83,7 +83,7 @@ pub trait VectorFilter<'db, 'arena, 'txn, 'q> {
         label: &'arena str,
         txn: &'txn RoTxn<'db>,
         db: Database<U128<BE>, Bytes>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<bumpalo::collections::Vec<'arena, HVector<'arena>>, VectorError>
     where
         F: Fn(&HVector<'arena>, &'txn RoTxn<'db>) -> bool;
@@ -100,7 +100,7 @@ impl<'db, 'arena, 'txn, 'q> VectorFilter<'db, 'arena, 'txn, 'q>
         label: &'arena str,
         txn: &'txn RoTxn<'db>,
         db: Database<U128<BE>, Bytes>,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<bumpalo::collections::Vec<'arena, HVector<'arena>>, VectorError>
     where
         F: Fn(&HVector<'arena>, &'txn RoTxn<'db>) -> bool,
@@ -166,7 +166,7 @@ pub fn check_deleted(data: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bumpalo::Bump;
+    use crate::utils::arena::Arena as Bump;
 
     // ============================================================================
     // Candidate Ord/PartialOrd Tests

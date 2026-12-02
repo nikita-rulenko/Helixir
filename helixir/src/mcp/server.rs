@@ -3,6 +3,7 @@
 //! and the `ServerHandler` impl lives in [`super::handler`].
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::{
     extract::{Request, State},
@@ -308,6 +309,41 @@ pub async fn run_gateway(bind: &str) -> anyhow::Result<()> {
     run_gateway_with_options(bind, false).await
 }
 
+const GATEWAY_BACKEND_RETRY_MIN: Duration = Duration::from_secs(1);
+const GATEWAY_BACKEND_RETRY_MAX: Duration = Duration::from_secs(10);
+
+async fn initialize_gateway_backend(client: Arc<HelixirClient>) {
+    let mut attempt = 1_u64;
+    let mut retry_delay = GATEWAY_BACKEND_RETRY_MIN;
+
+    loop {
+        match client.initialize().await {
+            Ok(()) => {
+                info!(
+                    "Gateway ready — HelixDB {}:{}, instance {}, tier {}",
+                    client.config().host,
+                    client.config().port,
+                    client.config().instance,
+                    client.config().mode.label(),
+                );
+                return;
+            }
+            Err(error) => {
+                warn!(
+                    attempt,
+                    retry_seconds = retry_delay.as_secs(),
+                    %error,
+                    "gateway backend unavailable; MCP discovery remains online while retrying"
+                );
+            }
+        }
+
+        tokio::time::sleep(retry_delay).await;
+        retry_delay = retry_delay.saturating_mul(2).min(GATEWAY_BACKEND_RETRY_MAX);
+        attempt = attempt.saturating_add(1);
+    }
+}
+
 #[derive(Clone)]
 struct GatewayAuthState {
     client: Arc<arc_swap::ArcSwap<HelixirClient>>,
@@ -383,28 +419,20 @@ pub async fn run_gateway_with_options(bind: &str, require_auth: bool) -> anyhow:
         session::local::LocalSessionManager, tower::StreamableHttpService,
     };
 
-    info!("Initializing Helixir MCP Gateway (#42)...");
+    info!("Initializing Helixir MCP Gateway transport (#42)...");
     let config = HelixirConfig::from_env();
     let client = HelixirClient::new(config)?;
-    client.initialize().await?;
     let auth_enabled = client
         .config()
         .gateway
         .auth_token
         .as_deref()
         .is_some_and(|token| !token.is_empty());
-    info!(
-        "Gateway ready — HelixDB {}:{}, instance {}, tier {}, auth {}",
-        client.config().host,
-        client.config().port,
-        client.config().instance,
-        client.config().mode.label(),
-        if auth_enabled { "enabled" } else { "disabled" }
-    );
 
     // One handler instance shared across sessions (the client is Arc'd); the
     // factory clones the template per session — cheap, no extra DB connections.
     let template = HelixirMcpServer::new(client);
+    let backend_client = template.client();
     let auth_state = GatewayAuthState {
         client: Arc::clone(&template.client),
         require_auth,
@@ -425,7 +453,11 @@ pub async fn run_gateway_with_options(bind: &str, require_auth: bool) -> anyhow:
         axum::middleware::from_fn_with_state(auth_state, gateway_auth),
     );
     let listener = tokio::net::TcpListener::bind(bind).await?;
-    info!("Helixir gateway serving MCP at http://{bind}/mcp");
+    info!(
+        "Helixir gateway serving MCP at http://{bind}/mcp (auth {}; backend initialization asynchronous)",
+        if auth_enabled { "enabled" } else { "disabled" }
+    );
+    tokio::spawn(initialize_gateway_backend(backend_client));
     axum::serve(listener, app).await?;
     Ok(())
 }

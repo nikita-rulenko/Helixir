@@ -13,7 +13,8 @@ import e2e_matrix
 class E2eMatrixTests(unittest.TestCase):
     def test_manifest_exactly_covers_discovered_ignored_tests(self) -> None:
         rows = e2e_matrix.validate_manifest(e2e_matrix.load_manifest())
-        self.assertEqual(len(rows), 60)
+        self.assertEqual(len(rows), 61)
+        self.assertTrue(any(row["target"] == "contradiction_rbac_e2e" for row in rows))
         self.assertEqual(
             {f"{row['target']}::{row['test']}" for row in rows},
             set(e2e_matrix.discover_ignored_tests()),

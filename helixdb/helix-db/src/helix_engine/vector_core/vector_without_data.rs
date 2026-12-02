@@ -99,7 +99,7 @@ impl<'arena> VectorWithoutData<'arena> {
     }
 
     pub fn from_bincode_bytes<'txn>(
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
         properties: &'txn [u8],
         id: u128,
     ) -> Result<Self, VectorError> {

@@ -119,8 +119,8 @@ mod tests {
 
     #[test]
     fn registry_is_complete_unique_and_current() {
-        assert_eq!(QUERY_SPECS.len(), 192);
-        assert_eq!(EXPECTED_QUERY_COUNT, 192);
+        assert_eq!(QUERY_SPECS.len(), 193);
+        assert_eq!(EXPECTED_QUERY_COUNT, 193);
         let names: HashSet<_> = QUERY_SPECS.iter().map(|query| query.name).collect();
         assert_eq!(names.len(), QUERY_SPECS.len());
         assert!(QUERY_SPECS.iter().all(|query| !query.returns.is_empty()));
@@ -233,17 +233,8 @@ mod tests {
             ("getAllCategories", "categories"),
             ("getCategoryGraphSnapshot", "categories"),
             ("getCategoryGraphSnapshot", "memories"),
-        ] {
-            let spec = find_query(query).unwrap();
-            let value = spec
-                .returns
-                .iter()
-                .find(|value| value.name == field)
-                .unwrap();
-            assert_eq!(value.kind, ReturnKind::Array, "{query}.{field}");
-        }
-        for (query, field) in [
             ("resolveMemoryContradictions", "updated"),
+            ("resolveMemoryContradictionPair", "updated"),
             ("clearRbacGroupDedupMembership", "updated"),
             ("revokeRbacRole", "updated"),
             ("revokeRbacGroupRole", "updated"),
@@ -255,7 +246,49 @@ mod tests {
                 .iter()
                 .find(|value| value.name == field)
                 .unwrap();
+            assert_eq!(value.kind, ReturnKind::Array, "{query}.{field}");
+        }
+        for (query, field) in [
+            ("updateMemory", "updated"),
+            ("updateMutableMemory", "updated"),
+        ] {
+            let spec = find_query(query).unwrap();
+            let value = spec
+                .returns
+                .iter()
+                .find(|value| value.name == field)
+                .unwrap();
             assert_eq!(value.kind, ReturnKind::Object, "{query}.{field}");
+        }
+    }
+
+    #[test]
+    fn pair_resolution_keeps_edge_collection_and_required_source_contract() {
+        let query = find_query("resolveMemoryContradictionPair").unwrap();
+        assert!(query.mutation);
+        assert_eq!(
+            query.params.iter().map(|p| p.name).collect::<Vec<_>>(),
+            ["from_id", "to_id", "strategy"]
+        );
+        assert!(query.params.iter().all(|p| p.hql_type == "String"));
+        assert_eq!(query.returns.len(), 1);
+        assert_eq!(query.returns[0].name, "updated");
+        assert_eq!(query.returns[0].kind, ReturnKind::Array);
+        assert_eq!(query.returns[0].row_kind, RowKind::Edge);
+        assert_eq!(query.returns[0].missing, MissingBehavior::Empty);
+        assert_eq!(query.required_lookups.len(), 1);
+        assert_eq!(query.required_lookups[0].property, "memory_id");
+        assert_eq!(query.required_lookups[0].parameter, Some("from_id"));
+    }
+
+    #[test]
+    fn controversy_projection_preserves_inline_edge_expansion_cardinality() {
+        let query = find_query("getMemoryContradictions").unwrap();
+        assert_eq!(query.returns.len(), 2);
+        for field in query.returns {
+            assert_eq!(field.kind, ReturnKind::Array, "{}", field.name);
+            assert_eq!(field.row_kind, RowKind::Node, "{}", field.name);
+            assert_eq!(field.missing, MissingBehavior::Empty, "{}", field.name);
         }
     }
 }

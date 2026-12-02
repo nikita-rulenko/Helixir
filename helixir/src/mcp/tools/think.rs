@@ -1,8 +1,9 @@
 //! FastThink MCP tools — ephemeral working-memory sessions.
 //!
 //! These tools never touch HelixDB directly. They drive the in-process
-//! `petgraph` scratchpad in [`crate::toolkit::fast_think::FastThinkManager`]. Only `think_commit` (and
-//! the automatic timeout commit inside `think_add`) persist anything.
+//! `petgraph` scratchpad in [`crate::toolkit::fast_think::FastThinkManager`].
+//! `think_recall` reads persistent sources; only `think_commit` persists a
+//! conclusion under permanent RBAC. Timeouts require explicit discard.
 
 use rmcp::{
     ErrorData as McpError, handler::server::wrapper::Parameters, model::*, tool, tool_router,
@@ -13,6 +14,10 @@ use tracing::{info, warn};
 use crate::mcp::params::*;
 use crate::mcp::server::HelixirMcpServer;
 use crate::toolkit::fast_think::{FastThinkError, ThoughtType};
+
+#[cfg(test)]
+#[path = "think_tests.rs"]
+mod tests;
 
 #[tool_router(router = think_router, vis = "pub(super)")]
 impl HelixirMcpServer {
@@ -114,12 +119,16 @@ impl HelixirMcpServer {
                     )),
                 }
             }
+            Err(FastThinkError::ThoughtNotFound) => Err(McpError::invalid_params(
+                "FastThink parent_idx does not identify an existing thought",
+                None,
+            )),
             Err(e) => Err(McpError::internal_error(e.to_string(), None)),
         }
     }
 
     #[tool(
-        description = "Pull relevant facts from MAIN memory into the current FastThink session as child thoughts under parent_idx. READ-ONLY — it never modifies main memory. Use it to ground the session's reasoning in what is already known. Returns {recalled_count, thought_indices}."
+        description = "Pull relevant facts from MAIN memory into the current FastThink session as child thoughts under parent_idx. READ-ONLY — it never modifies main memory. Returns {recalled_count, thought_indices, recalled_facts}; each fact includes thought_idx, memory_id, bounded content, content_truncated, score, weak_evidence and search metadata. Inspect these facts and select only relevant thought indices for think_conclude."
     )]
     async fn think_recall(
         &self,
@@ -140,7 +149,7 @@ impl HelixirMcpServer {
 
         let results = self
             .fast_think
-            .recall_as(
+            .recall_with_evidence_as(
                 &params.session_id,
                 &params.query,
                 parent,
@@ -149,21 +158,28 @@ impl HelixirMcpServer {
                 user_id,
             )
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|e| match e {
+                FastThinkError::ThoughtNotFound => McpError::invalid_params(
+                    "FastThink parent_idx does not identify an existing thought",
+                    None,
+                ),
+                _ => McpError::internal_error(e.to_string(), None),
+            })?;
 
-        let indices: Vec<usize> = results.iter().map(|n| n.index()).collect();
+        let indices: Vec<usize> = results.iter().map(|fact| fact.thought_idx).collect();
 
         info!("Recalled {} facts", results.len());
 
         let json = Self::result_to_json(json!({
             "recalled_count": results.len(),
-            "thought_indices": indices
+            "thought_indices": indices,
+            "recalled_facts": results
         }))?;
         Ok(CallToolResult::success(vec![Content::text(json)]))
     }
 
     #[tool(
-        description = "Record the conclusion of the actor's FastThink session — REQUIRED before think_commit. actor_id must match the principal that started it. Pass supporting_idx with the thought indices the conclusion rests on. Returns {conclusion_idx, status:'decided'}."
+        description = "Record the conclusion of the actor's FastThink session — REQUIRED before think_commit. actor_id must match the principal that started it. Inspect think_recall.recalled_facts and pass only relevant existing thought indices in supporting_idx, not all recall results. A selected recall does not include its siblings; an empty selection does not attach every recalled source. Invalid indices return INVALID_PARAMS without changing the session. Returns {conclusion_idx, status:'decided'}."
     )]
     async fn think_conclude(
         &self,
@@ -187,7 +203,13 @@ impl HelixirMcpServer {
                 &params.conclusion,
                 &supporting,
             )
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|e| match e {
+                FastThinkError::ThoughtNotFound => McpError::invalid_params(
+                    "FastThink supporting_idx contains a nonexistent thought",
+                    None,
+                ),
+                _ => McpError::internal_error(e.to_string(), None),
+            })?;
 
         let json = Self::result_to_json(json!({
             "conclusion_idx": result.index(),
@@ -197,7 +219,7 @@ impl HelixirMcpServer {
     }
 
     #[tool(
-        description = "Persist a concluded FastThink session into main memory. Call think_conclude first. The conclusion is stored as-is (fast path, typically a few seconds): recalled evidence becomes SUPPORTS provenance edges and entity discovery finishes in the background — only a very long conclusion falls back to full LLM extraction. Call it ONCE at the end. Returns {memory_id, thoughts_processed, elapsed_ms}."
+        description = "Persist a concluded FastThink session into main memory. Call think_conclude first. The conclusion is stored as-is (fast path, typically a few seconds): selected recalled evidence becomes SUPPORTS provenance edges and entity discovery finishes in the background — only a very long conclusion falls back to full LLM extraction. Unselected sibling recalls are not automatically evidence. Call it ONCE at the end. Returns {memory_id, thoughts_processed, elapsed_ms}."
     )]
     async fn think_commit(
         &self,

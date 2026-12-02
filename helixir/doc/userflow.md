@@ -1,6 +1,6 @@
 # Userflow
 
-> _Reflects code as of `v0.18.0`. Last verified: 2026-08-25._
+> _Reflects `v0.18.0` plus unreleased FastThink, memory-quality and contradiction-authorization fixes. Changed sections verified: 2026-11-06; other sections last verified: 2026-08-25._
 
 Helixir has two deliberate interaction surfaces: LLM agents use MCP/stdio (or
 the authenticated gateway), while a human global administrator uses the CLI or
@@ -31,7 +31,7 @@ There are 23 tools, 2 prompts, and 3 resources.
 | `enroll_client` | `actor_id` | — | One narrow trusted-network admission call for a remote client. It can create only this principal as `worker` in reserved `onboarding`; existing or historical admission is returned without changing later admin-assigned roles. |
 | `agent_heartbeat` | `actor_id`, `agent_id` | `status` | Publish or refresh a concrete root or delegated execution instance without writing memory. The instance is grouped under the resolved logical principal; status must be non-terminal and bounded. Call on start and meaningful progress boundaries. |
 | `swarm_status` | — | `active_window_secs` | Rendezvous (#39): logical `families`, child `subagents`, and the complete diagnostic instance roster. `active`/`total` count logical principals; instance/subagent counters expose concurrency. Collective-gated. |
-| `resolve_contradiction` | `from_id`, `to_id`, `resolution` | — | Answering a `contradiction_review` notice: `confirm` / `retract` (supersedes, history kept) / `preference`. Retired disputes stop re-surfacing. |
+| `resolve_contradiction` | `actor_id`, `from_id`, `to_id`, `resolution` | — | Answering a `contradiction_review` notice: `confirm` / `retract` (supersedes, history kept) / `preference`. Both records must be writable in the same security domain. Only the specified directed pair is retired. |
 | `agent_farewell` | `actor_id`, `agent_id` | — | Marking one owned execution instance as done without changing authorship provenance; cross-principal termination is rejected. |
 
 Under `HELIXIR_RETRIEVAL_PROFILE=algo_opt`, `add_memory` responses may carry a
@@ -58,14 +58,34 @@ record by exact id; normal evolution goes through `add_memory`.
 | `think_discard` | `actor_id`, `session_id` | — | Throwing away the actor's own session. |
 | `think_status` | `actor_id`, `session_id` | — | Checking the actor's own session status. |
 
+`think_add`, `think_recall`, and `think_conclude` validate supplied thought
+indices before changing the session. A nonexistent parent or support returns
+MCP `INVALID_PARAMS`; the rejected operation adds no thoughts or edges and
+leaves the session available for a corrected request.
+
+Unreleased #186: `think_recall` retains `recalled_count` and `thought_indices`
+and adds `recalled_facts`. Each entry maps `thought_idx` to `memory_id`,
+`content`, `content_truncated`, `score`, `weak_evidence`, `created_at`, and
+search `metadata` (including supersession/provenance when present). Source
+text is capped at 4096 Unicode characters; truncated sources remain addressable
+by id. Inspect entries and pass only relevant indices to `think_conclude`.
+Selecting one recall does not select sibling recalls attached to their common
+parent. Selecting no evidence does not claim support from all recalls.
+
 `actor_id` remains `Option` in applicable wire structs only for the internal
 pre-bootstrap compatibility path. In normal permanent-RBAC operation it is
-mandatory whenever the tool schema exposes it. Five trusted-endpoint support
+mandatory whenever the tool schema exposes it. Four trusted-endpoint support
 tools have narrower identity contracts: `enroll_client` takes only its own
 principal and exposes no target role/group, `agent_heartbeat` binds its concrete
 `agent_id` to the resolved `actor_id`, `swarm_status` takes only its time window,
-`agent_farewell` takes the owning `actor_id` plus exact `agent_id`, and
-`resolve_contradiction` takes the exact ids from a delivered notice.
+`agent_farewell` takes the owning `actor_id` plus exact `agent_id`.
+`resolve_contradiction` now requires the actor and the exact notice pair. A
+known memory id is not a capability: viewer, cross-owner worker and foreign
+group requests fail before dispute, supersession or precedent mutations.
+Both records must be writable and share a security domain; unrelated outgoing
+edges are never drained. If permission is denied, ask an authorized moderator
+or operator rather than changing actor identity. A resolved or nonexistent pair
+does not create a supersession or another precedent.
 
 Under permanent RBAC, ingest completion logging notifications are disabled:
 they carry no request actor. Poll with `get_add_status`, or receive the result
@@ -118,6 +138,10 @@ Read the metadata before presenting a row as current truth.
 | `superseded: true`, `superseded_by` | Reachable historical state replaced by a newer memory | Never act on it as current truth; follow the successor. |
 | `flashback: true`, `event_date` | Graph-linked context from outside an explicit time window | Present it separately and dated, never as an event inside the requested period. |
 | `collapsed_holders`, controversy metadata | Scoped Hive consensus or disagreement among authorized owners | Describe consensus only inside the actor's visible RBAC domain. |
+
+Unreleased #185: `controversy` means an unresolved dispute, not merely a
+historical `CONTRADICTS` edge. Settled edges remain available in graph/history
+views without being presented as active disagreement.
 
 ### Event-time windows and flashbacks
 

@@ -146,7 +146,7 @@ impl LLMDecisionEngine {
     pub(crate) fn gate(
         &self,
         new_memory: &str,
-        memory_type: &str,
+        _memory_type: &str,
         similar_memories: &[SimilarMemory],
     ) -> Result<MemoryDecision, Vec<SimilarMemory>> {
         if similar_memories.is_empty() {
@@ -193,40 +193,10 @@ impl LLMDecisionEngine {
             ));
         }
 
-        // Cosine gate: a near-verbatim duplicate needs no LLM judgement.
-        // Everything between similarity_threshold and exact_duplicate_score
-        // is the gray zone — numbers and negations barely move embeddings,
-        // so it belongs to the LLM.
-        //
-        // PROTECTED TYPES NEVER COSINE-GATE (charter C3): "prefer dark
-        // theme" vs "prefer light theme" embeds at ~0.98+ — a one-word flip
-        // the gate would silently NOOP, swallowing a change of mind. Caught
-        // live by mcp_write_e2e. Only the byte-exact gate above applies.
-        if crate::core::charter::PROTECTED_TYPES.contains(&memory_type) {
-            return Err(highly_similar);
-        }
-        if let Some(top) = highly_similar.iter().max_by(|a, b| {
-            a.score
-                .partial_cmp(&b.score)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        }) && top.score >= self.exact_duplicate_score
-        {
-            info!(
-                "Cosine gate: {:.3} >= {} — NOOP duplicate of {} (no LLM call)",
-                top.score, self.exact_duplicate_score, top.id
-            );
-            return Ok(MemoryDecision {
-                operation: MemoryOperation::Noop,
-                target_memory_id: Some(top.id.clone()),
-                confidence: 98,
-                reasoning: format!(
-                    "cosine gate: {:.3} >= {} (exact duplicate)",
-                    top.score, self.exact_duplicate_score
-                ),
-                ..Default::default()
-            });
-        }
-
+        // Similarity is candidate evidence, never proof of identity. Even
+        // cosine 0.997 hid a 900 ms -> 90 ms conflict in the live audit.
+        // Non-identical text (numbers, negation, entities, units or paraphrase)
+        // always needs the same semantic decision, batched where possible.
         Err(highly_similar)
     }
 
@@ -341,7 +311,7 @@ impl LLMDecisionEngine {
     }
 
     /// W1 (#32): one LLM call decides every gray-zone item of a batch.
-    /// Gated items (exact/cosine/threshold) never reach the model. On batch
+    /// Gated items (byte-exact/low-similarity) never reach the model. On batch
     /// parse failure the gray items fall back to per-item `decide`.
     pub async fn decide_batch(
         &self,

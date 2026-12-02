@@ -482,6 +482,24 @@ You have access to the project's own memory via the `user-helixir-rs` MCP server
 - Other available MCP servers: `user-tavily` (web search) and `user-context7`
   (library docs). Use them before guessing about external APIs or library behavior.
 
+### Provider budget applies to bookkeeping too
+
+When the operator restricts a task to a provider, that restriction covers every
+generative write, including agent outcome capture, FastThink commits and any
+indirect write performed while resolving a notice. It is not limited to the
+test workload. For the current preproduction work the operator permits
+**DeepSeek only**, with fallback disabled; Cerebras must not be used.
+
+Verify the effective provider/model and fallback configuration before a write;
+do not assume the default connected MCP server follows a test process's
+configuration. If the default connection is not verified, use the isolated,
+explicitly configured writer or leave capture to the coordinator. Never change
+production configuration merely to change a test writer's provider. Delegated
+tasks must receive the same restriction, including a prohibition on default
+memory capture when their connection is unverified. Check returned provider
+metadata and preserve evidence of any violation; do not retry a successful
+write. Never print or persist credentials in reports or tracked files.
+
 ---
 
 ## 9. Style for chat replies (when talking to the user)
@@ -608,6 +626,17 @@ Before filing **any** issue larger than P3:
 
 These three steps would have prevented issues #20, #21, #23, and #24 in
 this repo. They cost ~10 minutes per issue.
+
+### 11.8 FastThink evidence is selected, not an entire recall result
+
+Read `think_recall.recalled_facts` before concluding. Each entry maps an existing
+`thought_idx` to its source `memory_id`, bounded content and search metadata.
+Check `content_truncated`, `weak_evidence` and supersession; select only relevant
+indices in `think_conclude.supporting_idx`. A selected recall does not include
+its siblings, and an empty selection does not claim all recalled facts as
+evidence. Invalid parent/support indices must leave the session unchanged.
+Search `controversy` represents unresolved disputes; settled edges remain
+available through graph/history without constituting current disagreement.
 
 ## 12. HelixDB v2.3.5 + RBAC agent contract
 

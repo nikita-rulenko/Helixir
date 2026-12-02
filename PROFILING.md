@@ -25,6 +25,13 @@ faithful run may pass or fail the release memory gate.
   daemon. Use a disposable loopback Docker daemon and a cold, checksummed copy.
 - Keep the Helixir workload, `helixdb-mock` or HelixDB, and the sampler in
   separate processes/cgroups. Report their memory independently.
+- A quiescent acceptance interval must be continuously observed. Record wall
+  and monotonic elapsed time, clock discrepancy and maximum sampling gap.
+  Fail closed on a clock discrepancy above five seconds or a sample gap above
+  `max(5 seconds, 3 * sampling interval)`; suspension, clock steps and a stalled
+  sampler invalidate the observation rather than establish a memory leak.
+  Require the full interval on both clocks. A scoped sleep inhibitor can
+  protect a bounded test process, but never substitutes for continuity checks.
 - Independent hard limits are mandatory for the database and workload. Abort
   either process at **85 percent** of its own limit, before the kernel can
   deliver an OOM kill; never let one component borrow the other's headroom.
@@ -151,10 +158,17 @@ Dry-run must reject production port `6970`, a non-loopback Docker endpoint,
 missing image ids, missing cold-copy hashes, secret-shaped environment fields,
 an abort fraction above `0.85`, or a shared workload/database container.
 Faithful real-database scenarios that select a partial `HELIXIR_CONFIG` must
-also declare `llm_runtime` pinned to `cerebras` / `gpt-oss-120b`. The key never
+also declare `llm_runtime` with an approved provider/model pair: Cerebras
+`gpt-oss-120b` or DeepSeek `deepseek-flash` (the provider's accepted
+`deepseek-v4-flash` legacy alias is also recorded as requested). The operator
+selected DeepSeek-only validation for v0.18.1 on 2026-12-02; this changes the
+declared model coverage, not the allocator, workload, isolation or resource
+limits. A pass never certifies an untested provider's speed, output quality or
+memory behavior. The key never
 belongs in the trace: point `HELIXIR_MEMORY_HARNESS_LLM_CONFIG` at a private
 `0600` base TOML outside the repository. The harness copies only the in-memory
-credential into the child environment, does not serialize it, and fails closed
+credential into the child environment, pins the selected provider endpoint,
+disables generation fallback, does not serialize the key, and fails closed
 when the source is missing, empty, permissive, or configured for another model.
 
 ### Step 2 — establish unprofiled faithful baselines
@@ -275,6 +289,14 @@ representative workload.
 
 ### 7.1 Binding private runs to a public release
 
+For **v0.18.1 only**, the repository owner explicitly waived fresh memory
+primary/repeat and long idle observations. Its source-bound
+`helixir/doc/v0.18.1/memory-check-waiver.json` is checked through the explicit
+`--operator-waiver` CLI. The result says `waived_by_operator` and zero faithful
+runs; it never certifies a memory pass. This exception does not disable package,
+service or functional validation, and cannot authorize another release tag.
+The normal evidence requirements below remain unchanged for actual runs.
+
 Raw faithful reports stay private, but a release must carry one redacted
 aggregate at `helixir/doc/<tag>/memory-evidence.json`. The aggregate records
 only verdicts, limits, peaks, OOM/restart counts, immutable checksums, and the
@@ -289,6 +311,13 @@ an abort, OOM, restart, cold-state drift, backend-image drift, or source drift.
 The primary representative workload must also have a checksum-consistent
 repeat. The release workflow runs this verifier before builds begin.
 
+New releases use aggregate schema version 2: top-level `llm_runtime` and every
+run's `llm_runtime` must match one approved provider/model pair. Changing the
+provider between the primary and repeat invalidates the aggregate. Schema 1
+is retained only to interpret the frozen v0.18.0 record, never to omit provider
+coverage from a new release. Old DeepSeek diagnostic reports are not relabelled
+as a new pass; v0.18.1 requires fresh exact-candidate observations.
+
 Directory includes cover the complete Helixir runtime source rather than a
 hand-picked module subset. Git-ignored machine artifacts such as Python
 bytecode and `.DS_Store` are excluded from the fingerprint; tracked files and
@@ -300,6 +329,11 @@ Documentation and workflow-only edits do not invalidate a faithful run because
 they are outside the explicit runtime path set. Any change inside that set
 changes its fingerprint and therefore requires fresh faithful evidence; do not
 update the stored checksum without rerunning the real-database gate.
+
+Maintained local dependency patches under `helixdb/vendor/` are runtime source
+too. When that directory exists, `runtime_source.includes` must cover it (or an
+ancestor directory); the verifier rejects older path sets that omit the C
+engine patch. Never edit a frozen release aggregate to manufacture this coverage.
 
 ## 8. Ownership
 

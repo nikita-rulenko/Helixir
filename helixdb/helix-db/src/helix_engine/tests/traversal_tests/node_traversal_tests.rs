@@ -24,7 +24,7 @@ use crate::{
     utils::id::ID,
 };
 
-use bumpalo::Bump;
+use crate::utils::arena::Arena as Bump;
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 fn setup_test_db() -> (TempDir, Arc<HelixGraphStorage>) {

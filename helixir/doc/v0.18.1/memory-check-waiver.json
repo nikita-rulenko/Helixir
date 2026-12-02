@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "kind": "operator_memory_check_waiver",
+  "release_tag": "v0.18.1",
+  "authority": "repository_owner",
+  "status": "waived_by_operator",
+  "memory_gate_run": false,
+  "decided_at": "2026-12-02T14:10:18.341599Z",
+  "decision": "The repository owner explicitly instructed to disable the long memory check and release after the remaining checks pass.",
+  "skipped_checks": [
+    "faithful_memory_primary",
+    "faithful_memory_repeat",
+    "long_idle_observation"
+  ],
+  "runtime_source": {
+    "algorithm": "sha256-nonignored-path-nul-content-nul-v2",
+    "includes": [
+      "helixir/Cargo.toml",
+      "helixir/Cargo.lock",
+      "helixir/src",
+      "helixir/tests",
+      "helixir/schema",
+      "helixir/memory-charter.md",
+      "helixdb/Cargo.toml",
+      "helixdb/Cargo.lock",
+      "helixdb/helix-container",
+      "helixdb/helix-db/Cargo.toml",
+      "helixdb/helix-db/src",
+      "helixdb/helix-cli/Cargo.toml",
+      "helixdb/helix-cli/src",
+      "helixdb/helix-macros",
+      "helixdb/metrics",
+      "helixdb/vendor",
+      "helixdb/helixir-release.Dockerfile",
+      "helixdb-mock/Cargo.toml",
+      "helixdb-mock/Cargo.lock",
+      "helixdb-mock/src",
+      "helixdb-mock/build.rs",
+      "helixdb-mock/build_lookup.rs",
+      "helixdb-mock/build_render.rs",
+      "tools/memory_boundary.py",
+      "tools/memory_boundary_lib",
+      "tools/profiling/helixdb_target.py"
+    ],
+    "sha256": "c5777978fbe4f1967ac9be8a9443e454ee1c47e8bf2581d01bdd75e3f290a092",
+    "file_count": 716
+  },
+  "completed_functional_checks": {
+    "tested_git_commit": "ed5be1899ad5f72f1472cefe30265fe97b68e80a",
+    "llm_runtime": {
+      "provider": "deepseek",
+      "model": "deepseek-v4-flash"
+    },
+    "generation_fallback_enabled": false,
+    "live_executions": 63,
+    "unique_live_tests": 61,
+    "optimized_cases": 2,
+    "full_live_report_sha256": "31f1700116e760f134fbcdc53cb20bde0d4fa462fe6f6594456fb83d8fbef8d6",
+    "optimized_report_sha256": "6d360434fdc812df223d03f0fe15ebbf4f7e0bcbb6e633712879243fe758b42e",
+    "ci_run": "https://github.com/nikita-rulenko/Helixir/actions/runs/46886468397"
+  },
+  "limitations": [
+    "Fresh faithful memory primary/repeat and long post-workload idle observations were not executed.",
+    "Functional checks do not certify long-term memory retention or Cerebras behavior.",
+    "Issue #177 extended quiescence verification remains open."
+  ],
+  "retained_requirements": [
+    "package_and_service_validation",
+    "release_asset_integrity",
+    "source_and_secret_review"
+  ]
+}

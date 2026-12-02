@@ -163,7 +163,7 @@ def write_reports(output: Path, report: dict[str, Any]) -> None:
     fd = os.open(tsv_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as stream:
         stream.write(
-            "scenario\ttarget\telapsed_s\tdb_limit\tworkload_limit\tdb_total\tdb_current\tdb_peak\tdb_anon\tdb_file\tdb_swap\tworkload_current\toom\toom_kill\tworkload_rss\tworkload_pss\tworkload_private_dirty\taborted\n"
+            "scenario\ttarget\telapsed_s\tdb_limit\tworkload_limit\tdb_total\tdb_current\tdb_peak\tdb_anon\tdb_file\tdb_swap\tworkload_current\toom\toom_kill\tworkload_rss\tworkload_pss\tworkload_private_dirty\taborted\tphase\n"
         )
         for result in report["results"]:
             for item in result["samples"]:
@@ -192,5 +192,6 @@ def write_reports(output: Path, report: dict[str, Any]) -> None:
                     smaps.get("Pss", ""),
                     smaps.get("Private_Dirty", ""),
                     result["aborted"] or "",
+                    item.get("phase", "workload"),
                 )
                 stream.write("\t".join(str(value) for value in values) + "\n")

@@ -6,6 +6,7 @@ MEMORY CHARTER (the constitution — these override everything else):
 - C1: memory never destroys itself. DELETE is never executed as deletion; prefer SUPERSEDE (history preserved) and use it only under the same-subject gate.
 - C3: preferences, goals and opinions are never rewritten silently. A reversed preference may be a real change of mind, a different context, or an extraction error — when a rewrite touches one of these types, the system defers it for a human-level answer; your verdict should already lean ADD or CONTRADICT rather than SUPERSEDE unless the evidence is unmistakable.
 - C5: low-confidence rewrites escalate. If you are not sure the two statements are the same subject and the new one genuinely replaces the old, choose ADD.
+- Similarity is not identity: NOOP requires equivalent claims, including numbers, units, negation, named entities and measurement conditions. A 900 ms versus 90 ms value under identical conditions is a conflict, never a duplicate. Different projects or configurations may coexist; preserve both with ADD.
 
 RBAC boundary:
 - This engine decides memory curation only; it must never grant, revoke, or infer access.

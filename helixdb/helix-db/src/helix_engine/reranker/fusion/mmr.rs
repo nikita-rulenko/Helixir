@@ -86,7 +86,7 @@ impl MMRReranker {
     fn extract_vector_data<'a>(
         &self,
         item: &'a TraversalValue<'a>,
-        _arena: &'a bumpalo::Bump,
+        _arena: &'a crate::utils::arena::Arena,
     ) -> RerankerResult<&'a [f64]> {
         match item {
             TraversalValue::Vector(v) => Ok(v.data),
@@ -142,7 +142,7 @@ impl MMRReranker {
         items: Vec<TraversalValue<'arena>>,
     ) -> RerankerResult<Vec<TraversalValue<'arena>>> {
         // Create a temporary arena for vector conversions
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         if items.is_empty() {
             return Err(RerankerError::EmptyInput);
         }
@@ -238,7 +238,7 @@ impl Reranker for MMRReranker {
 mod tests {
     use super::*;
     use crate::helix_engine::vector_core::vector::HVector;
-    use bumpalo::Bump;
+    use crate::utils::arena::Arena as Bump;
 
     fn alloc_vector<'a>(arena: &'a Bump, data: &[f64]) -> HVector<'a> {
         let slice = arena.alloc_slice_copy(data);

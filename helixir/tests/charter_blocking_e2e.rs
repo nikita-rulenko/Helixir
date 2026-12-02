@@ -118,6 +118,29 @@ fn preference_reversal_never_rewrites_silently() {
             still_reachable,
             "retract must SUPERSEDE, never destroy: {listed}"
         );
+        // A fresh process must not project the retired edge as active dispute.
+        let (mut reader, _) = McpClient::spawn();
+        let (current, _) = reader.call_tool(
+            "search_memory",
+            json!({
+                "query":format!("theme blorp{run}"),"user_id":format!("reader_{run}"),
+                "mode":"full","scope":"collective","limit":20,
+            }),
+        );
+        let rows = current.as_array().expect("collective recall");
+        assert!(
+            rows.iter()
+                .any(|row| row["id"] == old_id || row["id"] == new_id)
+        );
+        for row in rows
+            .iter()
+            .filter(|row| row["id"] == old_id || row["id"] == new_id)
+        {
+            assert!(
+                row["metadata"].get("controversy").is_none(),
+                "settled controversy resurfaced: {row}"
+            );
+        }
         println!("\n==== charter_blocking_e2e ====");
         println!("verdict was destructive → DEFERRED → retract settled with supersede+history ✓");
     } else {

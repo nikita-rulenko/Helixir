@@ -363,7 +363,7 @@ impl StorageMethods for HelixGraphStorage {
         &self,
         txn: &RoTxn,
         id: &u128,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<Node<'arena>, GraphError> {
         let node = match self.nodes_db.get(txn, Self::node_key(id))? {
             Some(data) => data,
@@ -379,7 +379,7 @@ impl StorageMethods for HelixGraphStorage {
         &self,
         txn: &RoTxn,
         id: &u128,
-        arena: &'arena bumpalo::Bump,
+        arena: &'arena crate::utils::arena::Arena,
     ) -> Result<Edge<'arena>, GraphError> {
         let edge = match self.edges_db.get(txn, Self::edge_key(id))? {
             Some(data) => data,
@@ -390,7 +390,7 @@ impl StorageMethods for HelixGraphStorage {
     }
 
     fn drop_node(&self, txn: &mut RwTxn, id: &u128) -> Result<(), GraphError> {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         // Get node to get its label
         //let node = self.get_node(txn, id)?;
         let mut edges = HashSet::new();
@@ -487,7 +487,7 @@ impl StorageMethods for HelixGraphStorage {
     }
 
     fn drop_edge(&self, txn: &mut RwTxn, edge_id: &u128) -> Result<(), GraphError> {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         // Get edge data first
         let edge_data = match self.edges_db.get(txn, Self::edge_key(edge_id))? {
             Some(data) => data,
@@ -514,7 +514,7 @@ impl StorageMethods for HelixGraphStorage {
     }
 
     fn drop_vector(&self, txn: &mut RwTxn, id: &u128) -> Result<(), GraphError> {
-        let arena = bumpalo::Bump::new();
+        let arena = crate::utils::arena::Arena::new();
         let mut edges = HashSet::new();
         let mut out_edges = HashSet::new();
         let mut in_edges = HashSet::new();

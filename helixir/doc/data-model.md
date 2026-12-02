@@ -1,9 +1,9 @@
 # Data model (datadesign)
 
-> _Reflects code as of `v0.18.0`. Last verified: 2026-08-25._
+> _Reflects `v0.18.0` plus unreleased pair-resolution query; changed sections verified: 2026-11-06. Other sections last verified: 2026-08-25._
 
 Authoritative source: `helixir/schema/schema.hx` (node + edge definitions)
-and `helixir/schema/queries.hx` (191 HQL queries that materialize the
+and `helixir/schema/queries.hx` (193 HQL queries that materialize the
 contract). Anything below disagreeing with those files is the bug.
 
 ## 1. Storage at a glance
@@ -32,7 +32,7 @@ flowchart LR
 ```
 
 The physical contract declares **22 node types**, **5 vector-index types**, **30
-edge types**, and **191 named HQL queries**. Declaration is not the same as
+edge types**, and **193 named HQL queries**. Declaration is not the same as
 runtime use. The tables below label every surface as **active**, **optional**,
 or **reserved**; reserved entries have no live producer and are not product
 capabilities. The default embedding dimension is 768.
@@ -221,6 +221,14 @@ The **decision pipeline** additionally uses these dedicated edges:
 
 There is no dedicated `SUPPORTS` schema edge; support is deliberately stored
 as `MEMORY_RELATION{relation_type="SUPPORTS"}`.
+
+Unreleased #192 adds `resolveMemoryContradictionPair(from_id, to_id, strategy)`.
+The agent facade authorizes both records before mutation; the query filters
+unresolved outgoing edges by their target's public `memory_id` inside the
+transaction, so unrelated or concurrently added sibling disputes cannot be
+retired by a pair request. The existing bulk `resolveMemoryContradictions`
+route remains available only to trusted maintenance code. No node/edge fields
+or datastore format change.
 
 ### Active edges
 

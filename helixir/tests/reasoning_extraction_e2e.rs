@@ -223,9 +223,9 @@ fn associative_edges_built_on_fresh_write() {
 }
 
 /// #66: the structural contract — an explicit "is part of" / "is a kind of"
-/// statement MUST yield the corresponding edge. Deterministic thanks to the
-/// structural-connective backstop (the LLM path goes first; the backstop
-/// wires the edge whenever the model didn't).
+/// statement with independent endpoint facts MUST yield the corresponding
+/// edge. A classification plus another detail about the same subject alone
+/// cannot justify an inter-atom structural relation (#197).
 #[test]
 #[ignore = "needs HELIX_E2E=1 + live HelixDB + embeddings + working LLM"]
 fn structural_edges_guaranteed_on_explicit_statement() {
@@ -243,22 +243,28 @@ fn structural_edges_guaranteed_on_explicit_statement() {
     let (mut mcp, _boot) = McpClient::spawn();
     let run = token();
 
-    for (label, message, expected) in [
+    for (label, message, expected, from_anchor, to_anchor) in [
         (
             "part_of",
             format!(
                 "The invoicer_{run} worker is part of the payports_{run} platform. \
-                 The worker renders and sends every customer invoice nightly."
+                 The invoicer_{run} worker renders and sends every customer invoice nightly. \
+                 The payports_{run} platform hosts every payment service."
             ),
             "PART_OF",
+            format!("invoicer_{run}"),
+            format!("payports_{run}"),
         ),
         (
             "is_a",
             format!(
                 "The graphlet_{run} store is a kind of embedded database. \
-                 It keeps the whole index in a single memory-mapped file."
+                  The graphlet_{run} store keeps the whole index in a single memory-mapped file. \
+                  An embedded database runs inside the application process."
             ),
             "IS_A",
+            format!("graphlet_{run}"),
+            "embedded database".to_string(),
         ),
     ] {
         let user = format!("struct_{label}_{run}");
@@ -274,20 +280,64 @@ fn structural_edges_guaranteed_on_explicit_statement() {
                     .collect()
             })
             .unwrap_or_default();
+        let facts = ids
+            .iter()
+            .map(|id| {
+                let row = common::db_query("getMemory", &serde_json::json!({"memory_id":id}));
+                (id, row["memory"].clone())
+            })
+            .filter(|(_, row)| row["source"] != "raw_input")
+            .collect::<Vec<_>>();
         assert!(
-            ids.len() >= 2,
-            "{label}: structural statement must split into >=2 atoms: {add}"
+            facts.len() >= 2,
+            "{label}: independent endpoint facts must be stored: {add}"
         );
-
-        let mut all_edges: Vec<String> = Vec::new();
-        for id in &ids {
-            all_edges.extend(common::db_edge_types_out(id));
-        }
+        let from_anchor = from_anchor.to_lowercase();
+        let to_anchor = to_anchor.to_lowercase();
+        let subjects = facts
+            .iter()
+            .filter(|(_, row)| {
+                row["content"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_lowercase()
+                    .contains(&from_anchor)
+            })
+            .collect::<Vec<_>>();
+        let targets = facts
+            .iter()
+            .filter(|(_, row)| {
+                let text = row["content"].as_str().unwrap_or_default().to_lowercase();
+                text.contains(&to_anchor) && !text.contains(&from_anchor)
+            })
+            .collect::<Vec<_>>();
         assert!(
-            all_edges.iter().any(|t| t == expected),
-            "{label}: explicit structural statement must persist a {expected} edge \
-             (backstop guarantees the floor); got: {all_edges:?}"
+            !subjects.is_empty() && !targets.is_empty(),
+            "{label}: each side needs an independently meaningful fact; raw input is not an endpoint: {facts:?}"
         );
-        println!("==== structural[{label}] ==== edges: {all_edges:?}");
+        let correct_direction = subjects.iter().any(|(id, subject)| {
+            let edges = common::db_query(
+                "getMemoryOutgoingRelations",
+                &serde_json::json!({"memory_id":id}),
+            );
+            edges["relations_out"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|edge| {
+                    edge["relation_type"] == expected
+                        && edge["from_node"] == subject["id"]
+                        && targets
+                            .iter()
+                            .any(|(_, target)| edge["to_node"] == target["id"])
+                })
+        });
+        assert!(
+            correct_direction,
+            "{label}: persist {expected} from the named subject to an independent target fact: {facts:?}"
+        );
+        println!(
+            "==== structural[{label}] ==== persisted {expected} with verified endpoint direction"
+        );
     }
 }

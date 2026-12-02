@@ -220,85 +220,25 @@ impl HelixirMcpServer {
     }
 
     #[tool(
-        description = "Answer a contradiction_review notice: settle a dispute between two memories. Pass the notice's from_id/to_id and your verdict — 'confirm' (my memory stands; both records stay, dispute retired), 'retract' (my memory is outdated; the disputing memory SUPERSEDES it — history preserved, nothing deleted), or 'preference' (both are valid viewpoints; they coexist). Non-destructive in every branch. Once resolved the dispute stops re-surfacing in reconcile passes. Every verdict is recorded as a charter PRECEDENT; after enough identical verdicts the result carries a 'rule_proposal' — a ready-to-adopt standing rule (adopt it verbatim via the add_memory call it dictates, or surface it to your human; adopted rules appear in memory://rules and silence further questions of that shape). Returns {resolved, from_id, to_id, strategy, rule_proposal?}."
+        description = "Answer a contradiction_review notice with actor_id, the notice's from_id/to_id, and confirm/retract/preference. Both records must be writable by this actor in the same security domain. Only this directed pair is retired; unrelated disputes and history remain. Confirm keeps both records; retract lets the disputing record supersede your mutable record (immutable/raw sources remain protected); preference lets both coexist. Successful verdicts become charter precedents and may return a rule_proposal to adopt explicitly or discuss with your human. Returns {resolved, from_id, to_id, strategy, rule_proposal?}."
     )]
     async fn resolve_contradiction(
         &self,
         Parameters(params): Parameters<ResolveContradictionParams>,
     ) -> Result<CallToolResult, McpError> {
-        let verdict = params.resolution.trim().to_ascii_lowercase();
-        let strategy = match verdict.as_str() {
-            "confirm" | "confirmed" => "owner_confirmed",
-            "retract" | "retracted" => "owner_retracted",
-            "preference" | "coexist" => "coexist_preference",
-            other => {
-                return Err(McpError::invalid_params(
-                    format!(
-                        "resolution must be 'confirm', 'retract' or 'preference' (got '{other}')"
-                    ),
-                    None,
-                ));
-            }
-        };
-        info!(
-            "Resolving contradiction {} -> {} as {strategy}",
-            params.from_id, params.to_id
-        );
-
-        // Retract = the disputing memory wins: record the supersession FIRST
-        // (if this fails the dispute must stay open), then retire the edge.
-        if strategy == "owner_retracted" {
-            self.client()
-                .tooling()
-                .record_supersession(
-                    &params.from_id,
-                    &params.to_id,
-                    "owner retracted in contradiction review",
-                )
-                .await
-                .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        if crate::core::helixir_client::contradiction_strategy(&params.resolution).is_none() {
+            return Err(McpError::invalid_params(
+                "resolution must be 'confirm', 'retract' or 'preference'",
+                None,
+            ));
         }
-
-        let resolved = match self
+        let actor = self.actor_id(params.actor_id.as_deref(), "").await?;
+        let outcome = self
             .client()
-            .tooling()
-            .resolve_memory_contradictions(&params.from_id, strategy)
+            .resolve_contradiction_as(&actor, &params.from_id, &params.to_id, &params.resolution)
             .await
-        {
-            Ok(()) => true,
-            // "No value found" = no open dispute (already resolved or bogus
-            // ids) — graceful, not an error: the end state is what was asked.
-            Err(e) if e.to_string().to_lowercase().contains("no value found") => false,
-            Err(e) => return Err(McpError::internal_error(e.to_string(), None)),
-        };
-
-        // #34 2b: every settled dispute is a PRECEDENT. Record the episode
-        // (best-effort) and, when enough identical verdicts accumulate,
-        // hand the agent a ready-to-adopt rule proposal.
-        let rule_proposal = if resolved {
-            self.client()
-                .tooling()
-                .record_charter_precedent(&params.from_id, &params.to_id, strategy)
-                .await
-        } else {
-            None
-        };
-
-        let mut payload = json!({
-            "resolved": resolved,
-            "from_id": params.from_id,
-            "to_id": params.to_id,
-            "strategy": strategy,
-            "note": if resolved { "dispute retired; it will not re-surface" } else { "no open dispute found for from_id (already resolved?)" },
-        });
-        if let Some(p) = rule_proposal {
-            payload["rule_proposal"] = json!({
-                "shape": p.shape,
-                "precedents": p.precedents,
-                "proposal": p.proposal,
-            });
-        }
-        let json = Self::result_to_json(payload)?;
+            .map_err(|error| McpError::invalid_request(error.to_string(), None))?;
+        let json = Self::result_to_json(outcome)?;
         Ok(CallToolResult::success(vec![Content::text(json)]))
     }
 
@@ -393,5 +333,49 @@ mod tests {
         assert!(validate_heartbeat_status("working").is_ok());
         assert!(validate_heartbeat_status("done").is_err());
         assert!(validate_heartbeat_status("farewell").is_err());
+    }
+
+    #[tokio::test]
+    async fn contradiction_resolution_requires_actor_before_entering_mutation_facade() {
+        use crate::mcp::params::ResolveContradictionParams;
+        use crate::{
+            core::{HelixirClient, HelixirConfig},
+            mcp::HelixirMcpServer,
+        };
+        use rmcp::handler::server::wrapper::Parameters;
+        let fixture =
+            axum::Router::new().fallback(axum::routing::post(|uri: axum::http::Uri| async move {
+                assert!(matches!(
+                    uri.path(),
+                    "/getRbacConfig" | "/getRbacPolicySnapshot"
+                ));
+                axum::Json(serde_json::json!({
+                    "config":{"enabled":1,"migration_state":"active"},
+                    "groups":[],"assignments":[],"dedup_groups":[],"links":[]
+                }))
+            }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let task = tokio::spawn(async move { axum::serve(listener, fixture).await.unwrap() });
+        let server = HelixirMcpServer::new(
+            HelixirClient::new(HelixirConfig {
+                host: "127.0.0.1".into(),
+                port,
+                ..Default::default()
+            })
+            .unwrap(),
+        );
+        let error = server
+            .resolve_contradiction(Parameters(ResolveContradictionParams {
+                actor_id: None,
+                from_id: "from".into(),
+                to_id: "to".into(),
+                resolution: "confirm".into(),
+            }))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, rmcp::model::ErrorCode::INVALID_REQUEST);
+        assert!(error.message.contains("actor_id"));
+        task.abort();
     }
 }

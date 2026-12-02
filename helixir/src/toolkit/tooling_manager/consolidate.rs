@@ -132,7 +132,11 @@ impl ToolingManager {
                 .await
             {
                 Ok(inferred) => {
-                    for rel in &inferred {
+                    let verified = self
+                        .reasoning_engine
+                        .verify_inferred_contradictions(&inferred)
+                        .await;
+                    for rel in &verified {
                         match self
                             .reasoning_engine
                             .add_relation(

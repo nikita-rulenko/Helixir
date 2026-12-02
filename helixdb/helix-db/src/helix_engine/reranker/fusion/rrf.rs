@@ -148,8 +148,8 @@ impl Reranker for RRFReranker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::utils::arena::Arena as Bump;
     use crate::{helix_engine::vector_core::vector::HVector, utils::items::Node};
-    use bumpalo::Bump;
 
     fn alloc_vector<'a>(arena: &'a Bump, data: &[f64]) -> HVector<'a> {
         let slice = arena.alloc_slice_copy(data);

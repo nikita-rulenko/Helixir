@@ -8,7 +8,7 @@ use std::fmt;
 /// Helper DeserializeSeed for Option<ImmutablePropertiesMap>
 /// This is needed because we can't use next_element::<Option<T>>() with custom DeserializeSeed
 struct OptionPropertiesMapDeSeed<'arena> {
-    arena: &'arena bumpalo::Bump,
+    arena: &'arena crate::utils::arena::Arena,
 }
 
 impl<'de, 'arena> DeserializeSeed<'de> for OptionPropertiesMapDeSeed<'arena> {
@@ -19,7 +19,7 @@ impl<'de, 'arena> DeserializeSeed<'de> for OptionPropertiesMapDeSeed<'arena> {
         D: serde::Deserializer<'de>,
     {
         struct OptVisitor<'arena> {
-            arena: &'arena bumpalo::Bump,
+            arena: &'arena crate::utils::arena::Arena,
         }
 
         impl<'de, 'arena> Visitor<'de> for OptVisitor<'arena> {
@@ -52,7 +52,7 @@ impl<'de, 'arena> DeserializeSeed<'de> for OptionPropertiesMapDeSeed<'arena> {
 
 /// DeserializeSeed for Node that allocates label and properties into the arena
 pub struct NodeDeSeed<'arena> {
-    pub arena: &'arena bumpalo::Bump,
+    pub arena: &'arena crate::utils::arena::Arena,
     pub id: u128,
 }
 
@@ -64,7 +64,7 @@ impl<'de, 'arena> serde::de::DeserializeSeed<'de> for NodeDeSeed<'arena> {
         D: serde::de::Deserializer<'de>,
     {
         struct NodeVisitor<'arena> {
-            arena: &'arena bumpalo::Bump,
+            arena: &'arena crate::utils::arena::Arena,
             id: u128,
         }
 

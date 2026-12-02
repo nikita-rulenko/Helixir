@@ -285,6 +285,25 @@
       "ignore_reason": "needs HELIX_E2E=1 + live HelixDB + Category schema deployed"
     },
     {
+      "target": "contradiction_rbac_e2e",
+      "test": "contradiction_resolution_is_authorized_pair_scoped_and_non_destructive",
+      "topology": "current-schema",
+      "environment": {
+        "ingest_buffer": "disabled",
+        "actor": "HELIXIR_RBAC_ACTOR",
+        "group": "HELIXIR_E2E_GROUP",
+        "retrieval_profile": "algo_opt"
+      },
+      "cleanup": "fixture-guard",
+      "requires": [
+        "helixdb-v2.3.5",
+        "permanent-rbac",
+        "embeddings",
+        "helixir-mcp"
+      ],
+      "ignore_reason": "needs HELIX_E2E=1, disposable current-schema DB, enabled RBAC and helixir-mcp"
+    },
+    {
       "target": "daemon_e2e",
       "test": "daemon_on_call_runs_exactly_one_pass",
       "topology": "current-schema",

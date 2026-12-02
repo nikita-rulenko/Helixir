@@ -1,19 +1,15 @@
-"""Docker isolation, sampling, guard enforcement and scenario execution."""
+"""Docker isolation, sampling and fail-closed resource guards."""
 
 from __future__ import annotations
 
 import json
 import os
-import signal
 import subprocess
-import time
 from pathlib import Path
 from typing import Any
 
 from .contract import HarnessError, ROOT, docker_env, sha256_file
 from .credentials import private_llm_env
-from .profiling import hooks_for, start_profiler, stop_process, stop_profiler
-from .reporting import collect_profiler_artifacts
 
 
 def run_checked(
@@ -98,7 +94,7 @@ def docker_cgroup(container: str, env: dict[str, str]) -> dict[str, Any]:
         "read peak < /sys/fs/cgroup/memory.peak; "
         "read swap < /sys/fs/cgroup/memory.swap.current; "
         "read maximum < /sys/fs/cgroup/memory.max; "
-        "anon=0; file=0; while read k v; do case $k in anon) anon=$v;; file) file=$v;; esac; done < /sys/fs/cgroup/memory.stat; "
+        "anon=missing; file=missing; while read k v; do case $k in anon) anon=$v;; file) file=$v;; esac; done < /sys/fs/cgroup/memory.stat; "
         "printf '%s %s %s %s %s %s\\n' $current $peak $swap $anon $file $maximum; "
         "while read k v; do printf '%s=%s ' $k $v; done < /sys/fs/cgroup/memory.events"
     )
@@ -106,6 +102,8 @@ def docker_cgroup(container: str, env: dict[str, str]) -> dict[str, Any]:
         ["docker", "exec", container, "sh", "-c", script], env=env
     ).splitlines()
     current_raw, peak_raw, swap_raw, anon_raw, file_raw, maximum_raw = lines[0].split()
+    if "missing" in (anon_raw, file_raw):
+        raise HarnessError("cgroup anonymous/file memory accounting is unavailable")
     current, peak, swap, anon, filemem = (
         int(value) for value in (current_raw, peak_raw, swap_raw, anon_raw, file_raw)
     )
@@ -283,213 +281,3 @@ def guard_reason(
     if any(database["events"].get(key, 0) for key in ("oom", "oom_kill")):
         return "oom_event"
     return None
-
-
-def _monitor_profiler(
-    hook: dict[str, Any],
-    workload: subprocess.Popen[bytes],
-    target: dict[str, Any],
-    scenario: dict[str, Any],
-    initial: dict[str, Any],
-    trace: dict[str, Any],
-    output: Path,
-    docker: dict[str, str],
-    workload_env: dict[str, str],
-    samples: list[dict[str, Any]],
-    started: float,
-) -> str | None:
-    attach = hook["mode"] == "attach"
-    item = sample(
-        target,
-        workload,
-        scenario,
-        docker,
-        time.monotonic() - started,
-        require_workload_live=attach,
-    )
-    samples.append(item)
-    if reason := guard_reason(item, initial, trace):
-        return reason
-    workload_pid = item["workload_state"]["pid"] if attach else None
-    database_pid = int(initial["State"].get("Pid", 0)) if attach else None
-    profiler = start_profiler(
-        hook,
-        workload_pid,
-        output,
-        workload_env,
-        database_pid,
-    )
-    try:
-        while profiler.poll() is None:
-            item = sample(
-                target,
-                workload,
-                scenario,
-                docker,
-                time.monotonic() - started,
-                require_workload_live=attach,
-            )
-            samples.append(item)
-            if reason := guard_reason(item, initial, trace):
-                return reason
-            if time.monotonic() - started >= int(
-                trace.get("sampling", {}).get("max_seconds", 600)
-            ):
-                return "timeout"
-            time.sleep(int(trace.get("sampling", {}).get("interval_ms", 1000)) / 1000)
-        if profiler.returncode != 0:
-            return "profiler_failure"
-        item = sample(
-            target,
-            workload,
-            scenario,
-            docker,
-            time.monotonic() - started,
-            require_workload_live=attach,
-        )
-        samples.append(item)
-        return guard_reason(item, initial, trace)
-    finally:
-        stop_profiler(profiler)
-
-
-def run_scenario(
-    trace: dict[str, Any],
-    scenario: dict[str, Any],
-    output: Path,
-    prior_started: str | None,
-) -> tuple[dict[str, Any], str]:
-    env = docker_env(trace)
-    target = trace["targets"][scenario["target"]]
-    initial, cold_files = reset_target(target, env, prior_started)
-    started_at = initial["State"]["StartedAt"]
-    workload_env = {**docker_env(trace), **scenario_env(scenario, output)}
-    fd = os.open(
-        output / f"{scenario['name']}.workload.log",
-        os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-        0o600,
-    )
-    samples: list[dict[str, Any]] = []
-    aborted = None
-    started = time.monotonic()
-    with os.fdopen(fd, "wb") as log:
-        process = subprocess.Popen(
-            scenario["command"],
-            cwd=scenario.get("cwd") or ROOT,
-            env=workload_env,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-        )
-        active: list[subprocess.Popen[bytes]] = []
-        pause_host = not scenario.get("workload_container")
-        try:
-            if pause_host:
-                process.send_signal(signal.SIGSTOP)
-            for hook in hooks_for(scenario, "before"):
-                aborted = _monitor_profiler(
-                    hook,
-                    process,
-                    target,
-                    scenario,
-                    initial,
-                    trace,
-                    output,
-                    env,
-                    workload_env,
-                    samples,
-                    started,
-                )
-                if aborted:
-                    break
-            if not aborted:
-                pid = workload_identity(scenario, process, env)["pid"]
-                database_pid = int(initial["State"].get("Pid", 0))
-                during_hooks = hooks_for(scenario, "during")
-                active = [
-                    start_profiler(hook, pid, output, workload_env, database_pid)
-                    for hook in during_hooks
-                ]
-                startup_delay_ms = max(
-                    (int(hook.get("startup_delay_ms", 0)) for hook in during_hooks),
-                    default=0,
-                )
-                if startup_delay_ms > 0:
-                    time.sleep(startup_delay_ms / 1000)
-                if any(profiler.poll() not in (None, 0) for profiler in active):
-                    aborted = "profiler_failure"
-                if pause_host:
-                    process.send_signal(signal.SIGCONT)
-            while True:
-                item = sample(
-                    target, process, scenario, env, time.monotonic() - started
-                )
-                samples.append(item)
-                if aborted or (aborted := guard_reason(item, initial, trace)):
-                    break
-                if any(profiler.poll() not in (None, 0) for profiler in active):
-                    aborted = "profiler_failure"
-                    break
-                if process.poll() is not None:
-                    break
-                if time.monotonic() - started >= int(
-                    trace.get("sampling", {}).get("max_seconds", 600)
-                ):
-                    aborted = "timeout"
-                    break
-                time.sleep(
-                    int(trace.get("sampling", {}).get("interval_ms", 1000)) / 1000
-                )
-        finally:
-            if pause_host and process.poll() is None:
-                process.send_signal(signal.SIGCONT)
-            for profiler in active:
-                stop_profiler(profiler)
-            stop_process(process)
-        if not aborted:
-            for hook in hooks_for(scenario, "after"):
-                aborted = _monitor_profiler(
-                    hook,
-                    process,
-                    target,
-                    scenario,
-                    initial,
-                    trace,
-                    output,
-                    env,
-                    workload_env,
-                    samples,
-                    started,
-                )
-                if aborted:
-                    break
-    after, after_cold = reset_target(target, env, started_at)
-    artifacts = collect_profiler_artifacts(scenario, trace, output)
-    lane = trace["run"]["evidence_lane"]
-    result = {
-        "name": scenario["name"],
-        "target": scenario["target"],
-        "target_kind": target["kind"],
-        "command": scenario["command"],
-        "exit_code": process.returncode,
-        "aborted": aborted,
-        "verdict": "pass" if not aborted and process.returncode == 0 else "fail",
-        "canonical": lane == "faithful",
-        "evidence_lane": lane,
-        "allocator": trace["run"]["allocator"],
-        "profiler_artifacts": artifacts,
-        "cold_files_before": cold_files,
-        "cold_files_after": after_cold,
-        "samples": samples,
-        "configured_limits": samples[0]["configured_limits"],
-        "database_identity": {
-            "container_id": initial["Id"],
-            "image_id": initial["Image"],
-            "name": initial["Name"],
-        },
-        "clean_restart": {
-            "container_id": after["Id"],
-            "started_at": after["State"]["StartedAt"],
-            "image_id": after["Image"],
-        },
-    }
-    return result, after["State"]["StartedAt"]

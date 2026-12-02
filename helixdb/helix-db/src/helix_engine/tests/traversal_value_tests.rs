@@ -4,9 +4,9 @@ use crate::helix_engine::traversal_core::traversal_value::TraversalValue;
 use crate::helix_engine::vector_core::vector::HVector;
 use crate::helix_engine::vector_core::vector_without_data::VectorWithoutData;
 use crate::protocol::value::Value;
+use crate::utils::arena::Arena as Bump;
 use crate::utils::items::{Edge, Node};
 use crate::utils::properties::ImmutablePropertiesMap;
-use bumpalo::Bump;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 

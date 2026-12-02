@@ -1,6 +1,6 @@
 # Architecture (sysdesign)
 
-> _Reflects code as of `v0.18.0`. Last verified: 2026-08-25._
+> _Reflects the `v0.18.1` candidate, including property ownership, LMDB lifecycle and pair-scoped resolution. Changed sections verified: 2026-12-02; other architecture last verified: 2026-08-25._
 
 ## 1. System context
 
@@ -26,7 +26,7 @@
    │   HelixDB            │                │   LLM + Embedding APIs     │
    │   graph + vector     │                │   - Cerebras (LLM)         │
    │   :6969              │                │   - OpenAI / OpenRouter    │
-   │   192 HQL queries    │                │   - Ollama (local)         │
+   │   193 HQL queries    │                │   - Ollama (local)         │
    │   22 nodes / 30 edges│                │                            │
    └──────────────────────┘                └────────────────────────────┘
 ```
@@ -193,6 +193,32 @@ bug to file — not a feature to copy.
 | RBAC policy service | `src/core/rbac.rs`, `src/core/rbac/`, `src/core/rbac_compat.rs`, `src/core/rbac_registry.rs` | Graph-backed policy, administration, memory scoping, compatibility bootstrap, and registry projection |
 
 ## 4. Cross-cutting concerns
+
+- **Maintained-engine request ownership (unreleased #177).** Graph views remain
+  `Copy`, but heap-backed `Value` payloads are owned by
+  `helixdb/helix-db/src/utils/arena.rs::Arena`, not raw bump allocations.
+  Its private registry retains immutable `Vec<Value>` buffers at stable heap
+  addresses and recursively drops them on exclusive `reset` or destruction.
+  Only immutable dereferencing exposes the underlying bump; callers cannot
+  reset it independently. Failed map construction keeps ordinary RAII ownership
+  and drops partial values immediately. Node/edge/vector deserializers, traversal
+  contexts, builtin routes, migrations and generated HQL handlers use this same
+  owner. The Rust arena parameter changes from `bumpalo::Bump` to `Arena`;
+  external generated handlers must be regenerated/recompiled. Persisted bincode
+  and HTTP/JSON contracts are unchanged; no datastore migration is required.
+  Allocation-lifetime regressions are diagnostic evidence, not a claim that the
+  faithful production-envelope gate has passed.
+
+- **Maintained LMDB writer lifecycle (unreleased #189).** The workspace patches
+  `lmdb-master3-sys` 0.2.5 to the checksummed source in
+  `helixdb/vendor/lmdb-master3-sys/`. Its root writer mutex remains held through
+  spill-list and optional remap-cache cleanup in `mdb_txn_end`; otherwise a
+  successor can reuse the same `env->me_txn0` while its predecessor still frees
+  or clears that object's fields. Readers and nested transactions keep their
+  existing lifecycle. No allocator, ABI, dependency version or persisted format
+  changes. HQL fixture workspaces and generated Docker builds carry the same
+  source patch; release-memory evidence must fingerprint it. Provenance and
+  third-party licenses are recorded in `helixdb/UPSTREAM.md`.
 
 - **Error type strategy.** Each layer has its own error enum
   (`HelixirError`, `HelixClientError`, `HelixirClientError`, `ToolingError`,
@@ -540,6 +566,12 @@ accessors and constructor are crate-private, preventing external Rust callers
 and CLI commands such as `categories` from bypassing the same global-admin
 decision. FastThink sessions bind their lifecycle to the starting actor;
 pending write results and outbox notices retain stricter owner/creator privacy.
+
+The unreleased contradiction-review facade also requires an actor and write
+authorization for both records in one security domain before any dispute,
+supersession or precedent mutation. MCP no longer calls the trusted bulk
+resolution helper: an additive HQL route updates only the requested directed
+pair, preserving other outgoing disputes.
 Moirai may analyze source memories across all groups under that authority, but
 Atropos and Lachesis persist their output only into reserved `moirai`.
 `MOIRAI_DERIVED_FROM` preserves witnesses without joining the ordinary reasoning

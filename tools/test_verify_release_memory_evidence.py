@@ -4,6 +4,7 @@ import copy
 import datetime as dt
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -108,6 +109,56 @@ class ReleaseMemoryEvidenceTests(unittest.TestCase):
         self.assertEqual(result["faithful_runs"], 2)
         self.assertEqual(result["verified_scenarios"], 2)
 
+    def provider_evidence(self, provider="deepseek", model="deepseek-flash") -> None:
+        self.evidence.update(schema_version=2, release_tag="v0.18.1",
+                             llm_runtime={"provider": provider, "model": model})
+        for run in self.evidence["runs"]:
+            run["llm_runtime"] = dict(self.evidence["llm_runtime"])
+        self.write()
+
+    def test_new_release_accepts_explicit_provider_coverage(self) -> None:
+        for provider, model in (("deepseek", "deepseek-flash"),
+                                ("deepseek", "deepseek-v4-flash"),
+                                ("cerebras", "gpt-oss-120b")):
+            with self.subTest(provider=provider, model=model):
+                self.provider_evidence(provider, model)
+                result = verifier.verify_evidence(self.path, self.root, "v0.18.1", now=NOW)
+                self.assertEqual(result["llm_runtime"], {"provider": provider, "model": model})
+
+    def test_new_release_cannot_reuse_legacy_implicit_provider_schema(self) -> None:
+        self.evidence["release_tag"] = "v0.18.1"
+        self.write()
+        with self.assertRaisesRegex(verifier.EvidenceError, "schema_version 2"):
+            verifier.verify_evidence(self.path, self.root, "v0.18.1", now=NOW)
+
+    def test_new_release_rejects_missing_or_unapproved_provider_coverage(self) -> None:
+        for runtime in (None, {}, {"provider": "deepseek", "model": "unknown"},
+                        {"provider": "cerebras", "model": "deepseek-flash"},
+                        {"provider": "deepseek", "model": []}):
+            with self.subTest(runtime=runtime):
+                self.provider_evidence()
+                self.evidence["llm_runtime"] = runtime
+                self.write()
+                with self.assertRaisesRegex(verifier.EvidenceError, "LLM provider/model"):
+                    verifier.verify_evidence(self.path, self.root, "v0.18.1", now=NOW)
+
+    def test_repeat_cannot_change_or_omit_provider(self) -> None:
+        for runtime in (None, {"provider": "cerebras", "model": "gpt-oss-120b"}):
+            with self.subTest(runtime=runtime):
+                self.provider_evidence()
+                self.evidence["runs"][1]["llm_runtime"] = runtime
+                self.write()
+                with self.assertRaisesRegex(verifier.EvidenceError, "LLM coverage differs"):
+                    verifier.verify_evidence(self.path, self.root, "v0.18.1", now=NOW)
+
+    def test_direct_script_entrypoint_accepts_clean_pythonpath(self) -> None:
+        import os
+        env = dict(os.environ)
+        env.pop("PYTHONPATH", None)
+        result = subprocess.run([sys.executable, str(Path(verifier.__file__)), "--help"],
+                                cwd=self.root, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_missing_evidence_fails_closed(self) -> None:
         with self.assertRaisesRegex(verifier.EvidenceError, "missing"):
             verifier.verify_evidence(
@@ -126,6 +177,25 @@ class ReleaseMemoryEvidenceTests(unittest.TestCase):
         (self.root / "runtime/a.rs").write_text("fn changed() {}\n", encoding="utf-8")
         with self.assertRaisesRegex(verifier.EvidenceError, "fingerprint drifted"):
             verifier.verify_evidence(self.path, self.root, "v0.18.0", now=NOW)
+
+    def test_vendored_engine_dependency_cannot_be_omitted(self) -> None:
+        vendor = self.root / "helixdb/vendor/lmdb-master3-sys"
+        vendor.mkdir(parents=True)
+        (vendor / "mdb.c").write_text("/* synthetic C fixture */\n", encoding="utf-8")
+        self.assert_rejected("vendored dependencies")
+
+    def test_vendored_engine_dependency_changes_invalidate_evidence(self) -> None:
+        vendor = self.root / "helixdb/vendor/lmdb-master3-sys"
+        vendor.mkdir(parents=True)
+        source = vendor / "mdb.c"
+        source.write_text("/* original C fixture */\n", encoding="utf-8")
+        includes = ["runtime", "helixdb/vendor"]
+        digest, count = verifier.runtime_source_fingerprint(self.root, includes)
+        self.evidence["runtime_source"].update(includes=includes, sha256=digest, file_count=count)
+        self.write()
+        verifier.verify_evidence(self.path, self.root, "v0.18.0", now=NOW)
+        source.write_text("/* changed C fixture */\n", encoding="utf-8")
+        self.assert_rejected("fingerprint drifted")
 
     def test_ignored_machine_artifacts_do_not_change_runtime_fingerprint(self) -> None:
         subprocess.run(
@@ -216,6 +286,77 @@ class ReleaseMemoryEvidenceTests(unittest.TestCase):
                 self.evidence.update(mutation)
                 self.assert_rejected("forbidden|private path")
                 self.evidence = original
+
+
+class OperatorWaiverTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        (self.root / "runtime").mkdir()
+        (self.root / "runtime/app.rs").write_text("fn app() {}")
+        (self.root / "helixdb/vendor").mkdir(parents=True)
+        (self.root / "helixdb/vendor/fix.c").write_text("/* maintained fix */")
+        includes = ["runtime", "helixdb/vendor"]
+        digest, count = verifier.runtime_source_fingerprint(self.root, includes)
+        self.waiver = {
+            "schema_version": 1, "kind": "operator_memory_check_waiver",
+            "release_tag": "v0.18.1", "authority": "repository_owner",
+            "status": "waived_by_operator", "memory_gate_run": False,
+            "skipped_checks": ["faithful_memory_primary", "faithful_memory_repeat", "long_idle_observation"],
+            "runtime_source": {"algorithm": "sha256-nonignored-path-nul-content-nul-v2",
+                               "includes": includes, "sha256": digest, "file_count": count},
+            "completed_functional_checks": {"live_executions": 63, "unique_live_tests": 61,
+                "optimized_cases": 2, "full_live_report_sha256": SHA_A, "optimized_report_sha256": SHA_B},
+        }
+        self.path = self.root / "waiver.json"
+
+    def verify(self, tag="v0.18.1"):
+        self.path.write_text(json.dumps(self.waiver))
+        return verifier.verify_operator_waiver(self.path, self.root, tag)
+
+    def test_explicit_exception_reports_zero_faithful_runs(self):
+        result = self.verify()
+        self.assertEqual(result["memory_gate_status"], "waived_by_operator")
+        self.assertEqual(result["faithful_runs"], 0)
+        self.assertNotIn("canonical_verdict", result)
+        with self.assertRaises(verifier.EvidenceError):
+            verifier.verify_evidence(self.path, self.root, "v0.18.1")
+
+    def test_exception_cannot_authorize_another_release(self):
+        self.waiver["release_tag"] = "v0.18.2"
+        with self.assertRaises(verifier.EvidenceError): self.verify("v0.18.2")
+
+    def test_cannot_claim_a_memory_pass_or_completed_run(self):
+        for field, value in (("canonical_verdict", "pass"), ("memory_gate_run", True), ("status", "pass")):
+            original = copy.deepcopy(self.waiver)
+            self.waiver[field] = value
+            with self.assertRaises(verifier.EvidenceError): self.verify()
+            self.waiver = original
+
+    def test_source_drift_invalidates_the_exception(self):
+        (self.root / "runtime/app.rs").write_text("fn changed() {}")
+        with self.assertRaises(verifier.EvidenceError): self.verify()
+
+    def test_other_checks_cannot_be_waived(self):
+        self.waiver["skipped_checks"].append("package_validation")
+        with self.assertRaises(verifier.EvidenceError): self.verify()
+
+    def test_functional_reports_remain_required(self):
+        self.waiver["completed_functional_checks"]["full_live_report_sha256"] = "missing"
+        with self.assertRaises(verifier.EvidenceError): self.verify()
+
+    def test_private_artifacts_are_rejected(self):
+        self.waiver["raw_log"] = "private"
+        with self.assertRaises(verifier.EvidenceError): self.verify()
+
+    def test_direct_cli_uses_explicit_exception(self):
+        self.verify()
+        result = subprocess.run([sys.executable, str(Path(verifier.__file__)),
+            "--repo-root", str(self.root), "--release-tag", "v0.18.1", "--operator-waiver", str(self.path)],
+            capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["faithful_runs"], 0)
 
 
 if __name__ == "__main__":

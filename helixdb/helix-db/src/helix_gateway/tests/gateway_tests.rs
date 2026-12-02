@@ -129,7 +129,8 @@ fn test_gateway_workers_per_core() {
         None,
         None,
     );
-    assert_eq!(gateway3.workers_per_core, 8);
+    // The maintained fork bounds the default reader fan-out to two per core.
+    assert_eq!(gateway3.workers_per_core, 2);
 }
 
 // ============================================================================

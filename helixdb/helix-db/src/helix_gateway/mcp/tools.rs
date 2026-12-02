@@ -1,3 +1,4 @@
+use crate::utils::arena::Arena as Bump;
 use crate::{
     helix_engine::{
         storage_core::HelixGraphStorage,
@@ -16,7 +17,6 @@ use crate::{
     },
     protocol::value::Value,
 };
-use bumpalo::Bump;
 use heed3::RoTxn;
 use serde::Deserialize;
 use std::sync::Arc;

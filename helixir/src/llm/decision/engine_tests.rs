@@ -48,15 +48,15 @@ fn similar(id: &str, score: f64) -> SimilarMemory {
 }
 
 #[tokio::test]
-async fn cosine_gates_skip_llm() {
+async fn only_exact_and_novel_gates_skip_llm() {
     let engine = gated_engine();
 
-    // Upper gate: near-verbatim duplicate -> NOOP, no LLM.
-    let d = engine
-        .decide("the same fact", "fact", &[similar("mem_dup", 0.99)], "u")
-        .await;
-    assert_eq!(d.operation, MemoryOperation::Noop);
-    assert_eq!(d.target_memory_id.as_deref(), Some("mem_dup"));
+    // A high score for non-identical text is not proof of duplication.
+    assert!(
+        engine
+            .gate("the same fact", "fact", &[similar("mem_dup", 0.99)])
+            .is_err()
+    );
 
     // Lower gate: nothing above the similarity threshold -> ADD, no LLM.
     let d = engine
@@ -83,6 +83,58 @@ async fn cosine_gates_skip_llm() {
         &[similar("mem_pref", 0.99)],
     );
     assert!(gray.is_err(), "protected type must not be cosine-gated");
+}
+
+#[test]
+fn changed_numbers_negations_entities_and_units_never_cosine_noop() {
+    let engine = gated_engine();
+    for (old, new) in [
+        (
+            "Orion R1 p95 latency was exactly 900 ms",
+            "Orion R1 p95 latency was exactly 90 ms",
+        ),
+        (
+            "The worker retries failed writes",
+            "The worker never retries failed writes",
+        ),
+        (
+            "Kestrel p95 latency is 90 ms",
+            "Zephyr p95 latency is 90 ms",
+        ),
+        ("The timeout is 90 ms", "The timeout is 90 s"),
+        ("Сервис повторяет запросы", "Сервис не повторяет запросы"),
+    ] {
+        let mut candidate = similar("old", 0.999);
+        candidate.content = old.into();
+        assert!(
+            engine.gate(new, "fact", &[candidate.clone()]).is_err(),
+            "{old} -> {new}"
+        );
+        assert_eq!(
+            engine.gate(old, "fact", &[candidate]).unwrap().operation,
+            MemoryOperation::Noop
+        );
+    }
+}
+
+#[tokio::test]
+async fn high_similarity_numeric_conflict_reaches_single_and_batch_decisions() {
+    let (engine, provider) = scripted_engine(vec![
+        r#"{"operation":"CONTRADICT","target_memory_id":"old","confidence":95,"reasoning":"same run, conflicting value"}"#,
+        r#"{"decisions":[{"i":0,"operation":"CONTRADICT","target_memory_id":"old","confidence":95,"reasoning":"same run, conflicting value"}]}"#,
+    ]);
+    let mut candidate = similar("old", 0.997);
+    candidate.content = "Orion R1 p95 is exactly 900 ms".into();
+    let new = "Orion R1 p95 is exactly 90 ms";
+    let single = engine
+        .decide(new, "fact", &[candidate.clone()], "Codex")
+        .await;
+    assert_eq!(single.operation, MemoryOperation::Contradict);
+    let batch = engine
+        .decide_batch(&[(new.into(), "fact".into(), vec![candidate])], "Codex")
+        .await;
+    assert_eq!(batch[0].operation, MemoryOperation::Contradict);
+    assert_eq!(provider.calls.load(Ordering::Relaxed), 2);
 }
 
 #[test]
@@ -316,12 +368,13 @@ async fn sparse_gray_indices_resolve_in_one_call() {
             ]}"#,
     ]);
     // Item 0 gated (exact dup), items 1..3 gray -> local indices 0..2.
-    let items = batch_items(&[
+    let mut items = batch_items(&[
         ("dup", 0.99),
         ("gray one", 0.85),
         ("gray two", 0.85),
         ("gray three", 0.85),
     ]);
+    items[0].2[0].content = "dup".to_string();
     let decisions = engine.decide_batch(&items, "u").await;
 
     assert_eq!(

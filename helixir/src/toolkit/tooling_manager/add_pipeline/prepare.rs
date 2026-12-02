@@ -70,11 +70,7 @@ impl ToolingManager {
         }
 
         let distinct_subjects = Self::count_distinct_subjects(&lower);
-        if distinct_subjects <= 1 {
-            return true;
-        }
-
-        false
+        distinct_subjects <= 1
     }
 
     fn count_distinct_subjects(text: &str) -> usize {

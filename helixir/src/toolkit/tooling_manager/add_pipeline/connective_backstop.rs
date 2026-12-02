@@ -119,7 +119,8 @@ mod tests {
 // associative arsenal. "X is part of Y" / "X is a kind of Y" states the
 // edge in plain words; whether it exists must not depend on the model's
 // mood. Unlike the causal backstop this does NOT wait for zero relations:
-// an explicit structural statement means the edge MUST exist, and
+// an explicit structural statement can ground an edge when BOTH endpoints
+// exist as independent facts. Two details about one subject are not a pair.
 // add_relation's duplicate guard soft-skips when the LLM already built it.
 
 use crate::toolkit::mind_toolbox::reasoning::ReasoningType;
@@ -143,14 +144,23 @@ const STRUCTURAL_CONNECTIVES: &[(&str, ReasoningType)] = &[
 /// Split `message` at the first structural connective. Returns
 /// `(edge_type, from_text, to_text)` — from is the part/narrow side.
 pub(super) fn split_structural(message: &str) -> Option<(ReasoningType, String, String)> {
-    let lower = message.to_lowercase();
-    for (conn, edge) in STRUCTURAL_CONNECTIVES {
-        if let Some(pos) = lower.find(conn) {
-            let first = message[..pos]
+    // Work in original UTF-8 byte offsets: lowercasing an earlier character
+    // (for example İ) can change its byte length.
+    for (pos, _) in message.char_indices() {
+        for (conn, edge) in STRUCTURAL_CONNECTIVES {
+            if message
+                .get(pos..pos + conn.len())
+                .is_none_or(|candidate| candidate.to_lowercase() != *conn)
+            {
+                continue;
+            }
+            let first = statement_side(&message[..pos], true)
                 .trim()
                 .trim_end_matches([',', ';'])
                 .to_string();
-            let second = message[pos + conn.len()..].trim().to_string();
+            let second = statement_side(&message[pos + conn.len()..], false)
+                .trim()
+                .to_string();
             if first.is_empty() || second.is_empty() {
                 return None;
             }
@@ -158,6 +168,74 @@ pub(super) fn split_structural(message: &str) -> Option<(ReasoningType, String, 
         }
     }
     None
+}
+
+/// Bound the subject/object to its sentence; later details are not endpoints.
+fn statement_side(text: &str, preceding: bool) -> &str {
+    let mut side = text;
+    for (pos, ch) in text.char_indices() {
+        let next = pos + ch.len_utf8();
+        let boundary = ch == '\n'
+            || (matches!(ch, '.' | '!' | '?')
+                && text[next..].chars().next().is_none_or(char::is_whitespace));
+        if boundary {
+            if preceding {
+                side = &text[next..];
+            } else {
+                return &text[..pos];
+            }
+        }
+    }
+    side
+}
+
+fn structural_tokens(text: &str) -> std::collections::BTreeSet<String> {
+    text.to_lowercase()
+        .split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+        .filter(|token| !token.is_empty() && !matches!(*token, "the" | "a" | "an" | "и" | "это"))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Select distinct, unambiguous facts about the two explicit endpoints.
+///
+/// Each fact must contain every discriminating token of its endpoint and none
+/// of the other endpoint's tokens. A whole classification sentence plus an
+/// unrelated detail about the same subject cannot invent a category fact.
+pub(super) fn pick_structural_pair(
+    atom_texts: &[&str],
+    from_text: &str,
+    to_text: &str,
+) -> Option<(usize, usize)> {
+    let from = structural_tokens(from_text);
+    let to = structural_tokens(to_text);
+    let from_only = from
+        .difference(&to)
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>();
+    let to_only = to
+        .difference(&from)
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>();
+    if from_only.is_empty() || to_only.is_empty() {
+        return None;
+    }
+    let atoms = atom_texts
+        .iter()
+        .map(|text| structural_tokens(text))
+        .collect::<Vec<_>>();
+    let unique = |own: &std::collections::BTreeSet<String>, other| {
+        let mut matches = atoms
+            .iter()
+            .enumerate()
+            .filter(|(_, tokens)| own.is_subset(tokens) && tokens.is_disjoint(other))
+            .map(|(index, _)| index);
+        let selected = matches.next()?;
+        matches.next().is_none().then_some(selected)
+    };
+    let from = unique(&from_only, &to_only)?;
+    let to = unique(&to_only, &from_only)?;
+    (from != to).then_some((from, to))
 }
 
 #[cfg(test)]
@@ -182,16 +260,80 @@ mod structural_tests {
     }
 
     #[test]
-    fn alignment_reuses_the_causal_picker() {
+    fn aligns_independent_structural_endpoints_in_their_direction() {
         let atoms = [
             "The payments platform hosts every money-touching service.",
             "The billing worker sends the invoices.",
         ];
-        let picked = pick_cause_effect(&atoms, "the billing worker", "the payments platform");
+        let picked = pick_structural_pair(&atoms, "the billing worker", "the payments platform");
         assert_eq!(
             picked,
             Some((1, 0)),
             "part=billing atom, whole=platform atom"
         );
+    }
+
+    #[test]
+    fn later_sentences_do_not_supply_structural_endpoint_words() {
+        let (_, from, to) = split_structural(
+            "Earlier context. The graphlet store is a kind of embedded database. It keeps an index in a file.",
+        ).unwrap();
+        assert_eq!(from, "The graphlet store");
+        assert_eq!(to, "embedded database");
+        let (_, from, _) = split_structural("İndex store IS A KIND OF embedded database.").unwrap();
+        assert_eq!(from, "İndex store");
+        let (_, from, to) =
+            split_structural("Schema v2.3 store is a kind of database v1.2.").unwrap();
+        assert_eq!(
+            (from.as_str(), to.as_str()),
+            ("Schema v2.3 store", "database v1.2")
+        );
+    }
+
+    #[test]
+    fn classification_and_same_subject_detail_are_not_two_endpoints() {
+        let atoms = [
+            "The graphlet_18ed6f9770f97388 store is a kind of embedded database",
+            "The graphlet_18ed6f9770f97388 store keeps its whole index in a single memory-mapped file",
+        ];
+        assert_eq!(
+            pick_structural_pair(
+                &atoms,
+                "The graphlet_18ed6f9770f97388 store",
+                "embedded database"
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn independent_category_fact_is_required_even_with_other_relations() {
+        let atoms = [
+            "The graphlet store is a kind of embedded database",
+            "The graphlet store keeps its index in a file",
+            "An embedded database runs inside the application process",
+        ];
+        assert_eq!(
+            pick_structural_pair(&atoms, "The graphlet store", "embedded database"),
+            Some((1, 2))
+        );
+    }
+
+    #[test]
+    fn unrelated_zero_overlap_partial_and_ambiguous_matches_are_rejected() {
+        for atoms in [
+            vec!["A worker sends invoices", "An unrelated platform exists"],
+            vec!["The billing worker sends invoices", "A platform exists"],
+            vec![
+                "The billing worker sends invoices",
+                "The payments platform exists",
+                "The payments platform hosts services",
+            ],
+        ] {
+            assert_eq!(
+                pick_structural_pair(&atoms, "the billing worker", "the payments platform"),
+                None
+            );
+        }
     }
 }

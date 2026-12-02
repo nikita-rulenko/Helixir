@@ -31,6 +31,15 @@ pub(crate) fn build_response(
     seed: u64,
     max_bytes: usize,
 ) -> Result<Value, FixtureError> {
+    if query.name == "resolveMemoryContradictionPair" {
+        if required_source(query, params, state).is_none() {
+            return Err(FixtureError::MissingRequired(query.name.to_owned()));
+        }
+        let mut response = json!({"updated": state.resolve_contradiction_pair(params)});
+        crate::wire::flatten_rows(&mut response);
+        enforce_response_bound(query.name, &mut response, max_bytes)?;
+        return Ok(response);
+    }
     let requested_limit = params
         .get("limit")
         .and_then(Value::as_i64)

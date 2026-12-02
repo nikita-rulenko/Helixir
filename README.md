@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nikita-rulenko/Helixir/releases/tag/v0.18.0"><img src="https://img.shields.io/badge/release-v0.18.0-2ea44f" alt="Release v0.18.0" /></a>
+  <a href="https://github.com/nikita-rulenko/Helixir/releases/tag/v0.18.1"><img src="https://img.shields.io/badge/release-v0.18.1-2ea44f" alt="Release v0.18.1" /></a>
   <img src="https://img.shields.io/badge/Rust-1.88%2B-e76f00?logo=rust&logoColor=white" alt="Rust 1.88+" />
   <img src="https://img.shields.io/badge/MCP-compatible-5865f2" alt="MCP compatible" />
   <img src="https://img.shields.io/badge/HelixDB-v2.3.5-7950f2" alt="HelixDB v2.3.5" />
@@ -116,6 +116,30 @@ default local path provisions mandatory NLI plus Ollama and
 After onboarding, restart the agent client once and ask it to recall Helixir
 memory. Global administrators can open the control plane at
 `http://127.0.0.1:6971`.
+
+### Choose the reasoning provider
+
+| Priority | Recommended option | Notes |
+|:---------|:-------------------|:------|
+| Low write latency | Cerebras, `gpt-oss-120b` | Speed-oriented hosted inference; check account credit and model availability. |
+| Cost-conscious ingestion | DeepSeek Flash, `deepseek-flash` | Useful for budget-oriented writes; caching and peak/off-peak pricing affect the actual bill. |
+
+Configure the provider, model and its own primary API key during `helixir onboard`.
+See [provider configuration](helixir/doc/installation.md#choosing-a-reasoning-provider)
+for endpoints and switching. Cerebras remains the shipped default; choosing
+DeepSeek explicitly does not enable a paid fallback to Cerebras. Fallback is
+disabled unless you deliberately configure a chain.
+
+These are usage recommendations, not a measured cross-provider speed or
+quality comparison. DeepSeek is not guaranteed to be cheaper for every token
+mix or billing period: compare current [Cerebras](https://www.cerebras.ai/pricing)
+and [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) terms. Release
+evidence states which provider/model was actually tested; one provider's pass
+does not certify another's behavior. Default `algo_opt` searches make no
+generative-LLM calls.
+
+For v0.18.1, the owner waived the fresh long memory check. See the
+[release coverage and limitations](helixir/doc/v0.18.1/notes.md#provider-choice-and-declared-validation-coverage).
 
 ### Remote agent host
 
@@ -440,7 +464,7 @@ The root README is the product tour. Maintained reference material lives under
 | [Test design](helixir/doc/test-design.md) | Coverage map, E2E gates, and known integrity risks |
 | [Glossary](GLOSSARY.md) | Project vocabulary: PPR, RRF, Hive, Moirai, charter, provenance |
 | [Upgrading](UPGRADING.md) | Version-by-version operational migration notes |
-| [v0.18.0 notes](helixir/doc/v0.18.0/notes.md) | What changed in this release |
+| [v0.18.1 notes](helixir/doc/v0.18.1/notes.md) | Patch candidate: memory, safety and MCP recovery fixes |
 
 Historical audits and previous release snapshots remain frozen inside
 `helixir/doc/`; they are evidence, not current instructions.

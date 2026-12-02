@@ -64,6 +64,18 @@ pub struct UpdateResult {
     pub new_content: String,
 }
 
+/// Outcome of an authorized, pair-scoped contradiction review.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContradictionResolutionResult {
+    pub resolved: bool,
+    pub from_id: String,
+    pub to_id: String,
+    pub strategy: String,
+    pub note: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule_proposal: Option<serde_json::Value>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GraphResult {
     pub nodes: Vec<GraphNode>,

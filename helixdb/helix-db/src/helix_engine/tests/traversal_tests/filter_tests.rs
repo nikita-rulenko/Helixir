@@ -10,12 +10,12 @@ use crate::helix_engine::{
     },
     types::GraphError,
 };
+use crate::utils::arena::Arena as Bump;
 use crate::{helix_engine::traversal_core::ops::source::e_from_type::EFromTypeAdapter, props};
 use crate::{
     helix_engine::traversal_core::ops::source::n_from_type::NFromTypeAdapter,
     protocol::value::Value,
 };
-use bumpalo::Bump;
 use tempfile::TempDir;
 
 fn setup_test_db() -> (TempDir, Arc<HelixGraphStorage>) {

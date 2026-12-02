@@ -8,9 +8,9 @@
 #[cfg(test)]
 mod node_serialization_tests {
     use crate::protocol::value::Value;
+    use crate::utils::arena::Arena as Bump;
     use crate::utils::items::Node;
     use crate::utils::properties::ImmutablePropertiesMap;
-    use bumpalo::Bump;
     use serde::{Deserialize, Serialize};
     use std::collections::HashMap;
 
@@ -766,9 +766,9 @@ mod node_serialization_tests {
 #[cfg(test)]
 mod edge_serialization_tests {
     use crate::protocol::value::Value;
+    use crate::utils::arena::Arena as Bump;
     use crate::utils::items::Edge;
     use crate::utils::properties::ImmutablePropertiesMap;
-    use bumpalo::Bump;
     use serde::{Deserialize, Serialize};
     use std::collections::HashMap;
 
