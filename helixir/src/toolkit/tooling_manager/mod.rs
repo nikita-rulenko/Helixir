@@ -63,7 +63,8 @@ impl ToolingManager {
         let thresholds = &config.search_thresholds;
 
         let extractor = LlmExtractor::new(Arc::clone(&llm_provider));
-        let decision_engine = LLMDecisionEngine::with_thresholds(
+        let decision_engine = crate::llm::LlmProviderFactory::create_decision_engine(
+            config,
             Arc::clone(&llm_provider),
             thresholds.similarity_threshold,
             thresholds.exact_duplicate_score,

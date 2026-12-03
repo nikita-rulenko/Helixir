@@ -416,3 +416,71 @@ async fn incomplete_batch_repairs_in_one_batched_retry() {
             .all(|d| d.operation == MemoryOperation::Add)
     );
 }
+
+/// Jev decision provider: the batch prompt format is not its contract, so
+/// decide_batch must skip the batched call entirely and resolve every gray
+/// item through the per-item path (where the generative escalation lives).
+/// The scripted "jev" provider here panics if consulted with the batch
+/// prompt and counts per-item calls: exactly N calls for N gray items.
+#[tokio::test]
+async fn jev_provider_skips_batch_and_resolves_per_item() {
+    struct JevScriptedProvider {
+        calls: AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl crate::llm::providers::base::LlmProvider for JevScriptedProvider {
+        async fn generate(
+            &self,
+            _system_prompt: &str,
+            user_prompt: &str,
+            _response_format: Option<&str>,
+        ) -> Result<
+            (String, crate::llm::providers::base::LlmMetadata),
+            crate::llm::providers::base::LlmProviderError,
+        > {
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            if user_prompt.contains("ITEM ") {
+                panic!("batch prompt must never reach a Jev decision provider");
+            }
+            // Per-item contract: a plain NOOP answer the validator accepts.
+            Ok(
+                (
+                    r#"{"operation":"NOOP","confidence":90,"reasoning":"jev per-item"}"#
+                        .to_string(),
+                    crate::llm::providers::base::LlmMetadata::default(),
+                ),
+            )
+        }
+
+        fn provider_name(&self) -> &str {
+            "jev"
+        }
+
+        fn model_name(&self) -> &str {
+            "jev-scripted"
+        }
+    }
+
+    let provider = Arc::new(JevScriptedProvider {
+        calls: AtomicUsize::new(0),
+    });
+    let engine = LLMDecisionEngine::with_thresholds(
+        Arc::clone(&provider) as Arc<dyn crate::llm::providers::base::LlmProvider>,
+        0.70,
+        0.98,
+    );
+    let items = batch_items(&[("g1", 0.85), ("g2", 0.85), ("g3", 0.85)]);
+    let decisions = engine.decide_batch(&items, "u").await;
+
+    assert_eq!(
+        provider.calls.load(Ordering::Relaxed),
+        3,
+        "zero batched calls, one per-item call per gray item"
+    );
+    assert!(
+        decisions
+            .iter()
+            .all(|d| d.operation == MemoryOperation::Noop)
+    );
+}

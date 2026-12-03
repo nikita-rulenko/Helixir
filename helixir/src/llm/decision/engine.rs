@@ -6,12 +6,22 @@ use super::models::{MemoryDecision, MemoryOperation, SimilarMemory};
 use super::prompt::{SYSTEM_PROMPT, build_decision_prompt};
 use crate::llm::providers::base::LlmProvider;
 
+/// Sentinel operation the Jev provider maps to "rerun this decision on the
+/// generative primary". Not part of [`MemoryOperation`]: it never crosses
+/// the validator.
+pub const JEV_NEEDS_GENERATION: &str = "JEV_NEEDS_GENERATION";
+
 pub struct LLMDecisionEngine {
     llm: Arc<dyn LlmProvider>,
+    /// Optional generative provider used only when the primary decision
+    /// provider is the Jev classifier and it reports `JEV_NEEDS_GENERATION`
+    /// (UPDATE / SUPERSEDE merged content). `None` in pure-LLM mode.
+    generative_fallback: Option<Arc<dyn LlmProvider>>,
     similarity_threshold: f64,
     exact_duplicate_score: f64,
     retry_count: AtomicUsize,
     fallback_count: AtomicUsize,
+    escalation_count: AtomicUsize,
     total_decisions: AtomicUsize,
 }
 
@@ -34,12 +44,23 @@ impl LLMDecisionEngine {
 
         Self {
             llm,
+            generative_fallback: None,
             similarity_threshold,
             exact_duplicate_score,
             retry_count: AtomicUsize::new(0),
             fallback_count: AtomicUsize::new(0),
+            escalation_count: AtomicUsize::new(0),
             total_decisions: AtomicUsize::new(0),
         }
+    }
+
+    /// Attach the generative primary as the escalation target for a Jev
+    /// decision provider. Generative operations (UPDATE / SUPERSEDE merged
+    /// content) are rerun on it verbatim.
+    #[must_use]
+    pub fn with_generative_fallback(mut self, llm: Arc<dyn LlmProvider>) -> Self {
+        self.generative_fallback = Some(llm);
+        self
     }
 
     pub fn with_threshold(mut self, threshold: f64) -> Self {
@@ -53,6 +74,54 @@ impl LLMDecisionEngine {
             self.fallback_count.load(Ordering::Relaxed),
             self.total_decisions.load(Ordering::Relaxed),
         )
+    }
+
+    /// Jev escalations rerun on the generative fallback.
+    pub fn escalations(&self) -> usize {
+        self.escalation_count.load(Ordering::Relaxed)
+    }
+
+    /// One generative decision round on an explicit provider: generate,
+    /// parse, validate. Used by the Jev escalation path (no retry chain —
+    /// it already runs as the second attempt; a failure lands in the
+    /// standard ADD-fallback of the caller).
+    async fn generate_with(
+        &self,
+        provider: &Arc<dyn LlmProvider>,
+        prompt: &str,
+        candidates: &[SimilarMemory],
+    ) -> MemoryDecision {
+        match provider
+            .generate(SYSTEM_PROMPT, prompt, Some("json_object"))
+            .await
+        {
+            Ok((response, _)) => match serde_json::from_str::<MemoryDecision>(&response) {
+                Ok(mut decision) => {
+                    if !self.validate_decision(&mut decision, candidates) {
+                        self.fallback_count.fetch_add(1, Ordering::Relaxed);
+                        return MemoryDecision::add(
+                            50,
+                            "Escalated validation failed, defaulting to ADD.",
+                        );
+                    }
+                    decision
+                }
+                Err(e) => {
+                    self.fallback_count.fetch_add(1, Ordering::Relaxed);
+                    MemoryDecision::add(
+                        50,
+                        format!("Escalated decision failed to parse ({e}), defaulting to ADD."),
+                    )
+                }
+            },
+            Err(e) => {
+                self.fallback_count.fetch_add(1, Ordering::Relaxed);
+                MemoryDecision::add(
+                    50,
+                    format!("Escalated decision call failed ({e}), defaulting to ADD."),
+                )
+            }
+        }
     }
 
     fn validate_decision(
@@ -232,76 +301,102 @@ impl LLMDecisionEngine {
             .generate(SYSTEM_PROMPT, &prompt, Some("json_object"))
             .await
         {
-            Ok((response, _metadata)) => match serde_json::from_str::<MemoryDecision>(&response) {
-                Ok(mut decision) => {
-                    if !self.validate_decision(&mut decision, &highly_similar) {
-                        self.fallback_count.fetch_add(1, Ordering::Relaxed);
-                        return MemoryDecision::add(50, "Validation failed, defaulting to ADD.");
+            Ok((response, _metadata)) => {
+                // Jev classifier escalation: a generative operation classified
+                // by Jev needs merged content only a generative model can
+                // produce. Rerun the same decision verbatim on the fallback.
+                if response.contains(super::JEV_NEEDS_GENERATION) {
+                    if let Some(fallback) = &self.generative_fallback {
+                        self.escalation_count.fetch_add(1, Ordering::Relaxed);
+                        info!(
+                            "Jev requested generative escalation for decision; rerunning on {}",
+                            fallback.provider_name()
+                        );
+                        return self
+                            .generate_with(fallback, &prompt, highly_similar.as_slice())
+                            .await;
                     }
-                    info!(
-                        "Decision made: operation={:?}, confidence={}, target={:?}",
-                        decision.operation, decision.confidence, decision.target_memory_id
+                    warn!(
+                        "Jev requested generative escalation but no generative \
+                         fallback is attached; defaulting to ADD"
                     );
-                    decision
+                    self.fallback_count.fetch_add(1, Ordering::Relaxed);
+                    return MemoryDecision::add(
+                        50,
+                        "Jev escalation unavailable, defaulting to ADD.",
+                    );
                 }
-                Err(e) => {
-                    warn!("Failed to parse LLM response as JSON: {}", e);
-                    warn!("Response was: {}", crate::safe_truncate(&response, 200));
-                    self.retry_count.fetch_add(1, Ordering::Relaxed);
+                match serde_json::from_str::<MemoryDecision>(&response) {
+                    Ok(mut decision) => {
+                        if !self.validate_decision(&mut decision, &highly_similar) {
+                            self.fallback_count.fetch_add(1, Ordering::Relaxed);
+                            return MemoryDecision::add(50, "Validation failed, defaulting to ADD.");
+                        }
+                        info!(
+                            "Decision made: operation={:?}, confidence={}, target={:?}",
+                            decision.operation, decision.confidence, decision.target_memory_id
+                        );
+                        decision
+                    }
+                    Err(e) => {
+                        warn!("Failed to parse LLM response as JSON: {}", e);
+                        warn!("Response was: {}", crate::safe_truncate(&response, 200));
+                        self.retry_count.fetch_add(1, Ordering::Relaxed);
 
-                    let retry_prompt = format!(
-                        "{}\n\nIMPORTANT: Your previous response was not valid JSON. Error: {}. Output ONLY valid JSON with no markdown fences, no explanation.",
-                        prompt, e
-                    );
+                        let retry_prompt = format!(
+                            "{}\n\nIMPORTANT: Your previous response was not valid JSON. Error: {}. Output ONLY valid JSON with no markdown fences, no explanation.",
+                            prompt, e
+                        );
 
-                    match self
-                        .llm
-                        .generate(SYSTEM_PROMPT, &retry_prompt, Some("json_object"))
-                        .await
-                    {
-                        Ok((retry_response, _)) => {
-                            match serde_json::from_str::<MemoryDecision>(&retry_response) {
-                                Ok(mut decision) => {
-                                    info!("Retry succeeded for JSON parse");
-                                    if !self.validate_decision(&mut decision, &highly_similar) {
-                                        self.fallback_count.fetch_add(1, Ordering::Relaxed);
-                                        return MemoryDecision::add(
-                                            50,
-                                            "Validation failed after retry, defaulting to ADD.",
+                        match self
+                            .llm
+                            .generate(SYSTEM_PROMPT, &retry_prompt, Some("json_object"))
+                            .await
+                        {
+                            Ok((retry_response, _)) => {
+                                match serde_json::from_str::<MemoryDecision>(&retry_response) {
+                                    Ok(mut decision) => {
+                                        info!("Retry succeeded for JSON parse");
+                                        if !self.validate_decision(&mut decision, &highly_similar) {
+                                            self.fallback_count.fetch_add(1, Ordering::Relaxed);
+                                            return MemoryDecision::add(
+                                                50,
+                                                "Validation failed after retry, defaulting to ADD.",
+                                            );
+                                        }
+                                        info!(
+                                            "Decision made (after retry): operation={:?}, confidence={}, target={:?}",
+                                            decision.operation,
+                                            decision.confidence,
+                                            decision.target_memory_id
                                         );
+                                        decision
                                     }
-                                    info!(
-                                        "Decision made (after retry): operation={:?}, confidence={}, target={:?}",
-                                        decision.operation,
-                                        decision.confidence,
-                                        decision.target_memory_id
-                                    );
-                                    decision
-                                }
-                                Err(e2) => {
-                                    warn!("Retry also failed to parse JSON: {}", e2);
-                                    self.fallback_count.fetch_add(1, Ordering::Relaxed);
-                                    MemoryDecision::add(
-                                        50,
-                                        format!(
-                                            "JSON parse failed after retry ({}), defaulting to ADD.",
-                                            e2
-                                        ),
-                                    )
+                                    Err(e2) => {
+                                        warn!("Retry also failed to parse JSON: {}", e2);
+                                        self.fallback_count.fetch_add(1, Ordering::Relaxed);
+                                        MemoryDecision::add(
+                                            50,
+                                            format!(
+                                                "JSON parse failed after retry ({}), defaulting to ADD.",
+                                                e2
+                                            ),
+                                        )
+                                    }
                                 }
                             }
-                        }
-                        Err(e2) => {
-                            warn!("Retry LLM call failed: {}", e2);
-                            self.fallback_count.fetch_add(1, Ordering::Relaxed);
-                            MemoryDecision::add(
-                                50,
-                                format!("Retry LLM call failed ({}), defaulting to ADD.", e2),
-                            )
+                            Err(e2) => {
+                                warn!("Retry LLM call failed: {}", e2);
+                                self.fallback_count.fetch_add(1, Ordering::Relaxed);
+                                MemoryDecision::add(
+                                    50,
+                                    format!("Retry LLM call failed ({}), defaulting to ADD.", e2),
+                                )
+                            }
                         }
                     }
                 }
-            },
+            }
             Err(e) => {
                 warn!("LLM call failed: {}", e);
                 self.fallback_count.fetch_add(1, Ordering::Relaxed);
@@ -361,8 +456,13 @@ impl LLMDecisionEngine {
             // Two batched attempts (initial + ONE repair naming the missing
             // items) before any per-item fallback: a repair retry costs one
             // call, N per-item fallbacks cost N.
+            // Jev decision provider: the batch prompt format is not its
+            // contract (it parses only the per-item markers), so route the
+            // whole batch straight to the per-item path below — which is
+            // exactly where the escalation lives (decide → generate_with).
+            let skip_batch_call = self.llm.provider_name() == "jev";
             let mut prompt = base_prompt.clone();
-            for attempt in 0..2u8 {
+            for attempt in 0..if skip_batch_call { 0 } else { 2u8 } {
                 let parsed: Option<BatchResponse> = match self
                     .llm
                     .generate(SYSTEM_PROMPT, &prompt, Some("json_object"))

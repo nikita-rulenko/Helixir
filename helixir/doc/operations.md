@@ -339,6 +339,9 @@ hold deeper snapshots are reported as requiring a restart.
 | `HELIX_LLM_MODEL` | `gpt-oss-120b` | Primary reasoning model |
 | `HELIX_LLM_API_KEY` | — | Remote primary-provider credential |
 | `HELIX_LLM_BASE_URL` | provider default | Custom OpenAI-compatible or Ollama URL |
+| `HELIX_LLM_DECISION_MODE` | `llm` | Gray-zone decision engine: `llm` (generative) or `jev` (typed-Decisions classifier with generative escalation for UPDATE/SUPERSEDE) |
+| `HELIX_JEV_PROVIDER` | `openrouter` | Jev Decisions route: `openrouter`, `typesafe`, or `aimlapi` |
+| `HELIX_JEV_API_KEY` | — | Jev Decisions credential (required for `HELIX_LLM_DECISION_MODE=jev`) |
 | `HELIX_LLM_FALLBACK_CHAIN` | empty | Explicit opt-in generation fallback tiers; the default write path remains Cerebras `gpt-oss-120b` only |
 | `HELIX_DEEPSEEK_API_KEY` | — | Credential for an explicitly configured DeepSeek fallback tier; a DeepSeek primary uses `HELIX_LLM_API_KEY` |
 | `HELIX_EMBEDDING_PROVIDER` | `ollama` | `ollama` or OpenAI-compatible `openai` |
